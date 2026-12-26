@@ -1,0 +1,438 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Doppelspaltexperiment: Welle und Photonen</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#eef1f4;--surface:#ffffff;--text:#16202e;--muted:#56627a;--border:#d5dce6;
+  --accent:#1d4ed8;--photon:#d97706;--theory:#0e7490;
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#0c131e;--surface:#152030;--text:#e4eaf3;--muted:#97a4bb;--border:#2a3a51;
+    --accent:#7aa7ff;--photon:#fbbf24;--theory:#22d3ee;
+    color-scheme:dark;
+  }
+}
+*{box-sizing:border-box}
+body{margin:0;padding:20px;background:var(--bg);color:var(--text);font:15px/1.55 "IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif}
+h1{font-size:21px;font-weight:600;margin:0 0 4px;letter-spacing:-.01em}
+h2{font-size:14px;font-weight:600;margin:0 0 8px}
+.sub{color:var(--muted);margin:0 0 18px;max-width:72ch}
+.wrap{max-width:1220px;margin:0 auto}
+.figs{display:grid;grid-template-columns:minmax(0,1fr) 250px;gap:14px;align-items:start}
+@media (max-width:920px){.figs{grid-template-columns:1fr}}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:14px}
+.fig{background:#0a0f1c;border-radius:6px;display:block;width:100%}
+#c1{aspect-ratio:38/24;height:auto}
+.cap{font-size:13px;color:var(--muted);margin:10px 0 0;line-height:1.5}
+.cap b{color:var(--text);font-weight:600}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:14px;margin-top:14px;align-items:start}
+@media (max-width:920px){.layout{grid-template-columns:1fr}}
+.prose{max-width:72ch}
+.prose p{margin:0 0 10px}
+.ctrl{display:grid;gap:12px}
+.field label{display:flex;justify-content:space-between;font-size:13.5px;color:var(--muted);margin-bottom:2px}
+.field output{font-family:"IBM Plex Mono",monospace;color:var(--text)}
+input[type=range]{width:100%;accent-color:var(--accent)}
+select,button{font:inherit;color:var(--text);background:var(--surface);border:1px solid var(--border);border-radius:7px;padding:6px 10px}
+select{width:100%}
+.btns{display:flex;gap:8px}
+.btns button{flex:1;cursor:pointer}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:500}
+.checks{display:flex;flex-wrap:wrap;gap:8px 14px;font-size:14px}
+.checks label{display:flex;align-items:center;gap:6px;cursor:pointer}
+table{width:100%;border-collapse:collapse;font-size:13.5px}
+td{padding:6px 0;border-bottom:1px solid var(--border);vertical-align:top}
+td:last-child{text-align:right;font-family:"IBM Plex Mono",monospace;font-variant-numeric:tabular-nums;white-space:nowrap}
+td small{display:block;font-family:"IBM Plex Sans",sans-serif;color:var(--muted);font-size:12px}
+.sec{margin-top:14px;padding-top:12px;border-top:1px solid var(--border)}
+.formula{font-family:"IBM Plex Mono",monospace;font-size:13px;background:var(--bg);border-radius:6px;padding:8px 10px;margin:8px 0 12px;overflow-x:auto}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>Doppelspaltexperiment: Welle und Photonen</h1>
+<p class="sub">Links breitet sich die Welle aus und überlagert sich an den Spalten. Rechts baut sich aus den Einzeltreffern des Photons am Schirm allmählich das Interferenzmuster auf.</p>
+
+<div class="figs">
+  <div class="card">
+    <canvas id="c1" class="fig"></canvas>
+    <p class="cap"><b>Figur 1: Wellenfeld und Photonenflug.</b> Warm sind positive, blau negative Amplituden. Die Photonenbahn zwischen Quelle und Auftreffpunkt ist schematisch. Ihr Verlauf ist nicht festgelegt, nur Anfangs- und Endpunkt sind bestimmt.</p>
+  </div>
+  <div class="card">
+    <canvas id="c2" class="fig"></canvas>
+    <p class="cap"><b>Figur 2: Auftreffverteilung am Schirm.</b> Die Balken zeigen die gemessene Trefferdichte, die blaue Linie die theoretische Intensität aus der Wellenrechnung.</p>
+  </div>
+</div>
+
+<div class="layout">
+  <div class="card prose">
+    <h2>Was passiert</h2>
+    <p>Jedes Photon erscheint an genau einem Punkt des Schirms, nie als verschmierter Fleck. Welcher Punkt getroffen wird, ist zufällig. Die Wahrscheinlichkeit folgt der Intensität der Welle: Dort, wo sich die Amplituden beider Spalte verstärken, treffen die Photonen häufiger auf. Erst viele Einzeltreffer zeigen das Streifenmuster.</p>
+    <p>Die Intensität am Schirm ergibt sich aus der Überlagerung aller Elementarwellen beider Spalte. Mit dem Abstand d der Spalte, der Wellenlänge λ und dem Abstand L zum Schirm gilt in guter Näherung für den Streifenabstand</p>
+    <div class="formula">Δy = λ · L / d</div>
+    <p>Maxima entstehen dort, wo der Gangunterschied d · sin θ ein ganzzahliges Vielfaches von λ ist. Die Einhüllende stammt von der endlichen Spaltbreite a.</p>
+    <h2 style="margin-top:12px">Welcher-Weg-Information</h2>
+    <p>Wird registriert, über welchen Spalt ein Photon gelaufen ist, überlagern sich die Amplituden nicht mehr. Die Verteilungen addieren sich dann als Wahrscheinlichkeiten, P = P<sub>1</sub> + P<sub>2</sub>, und das Muster verschwindet. Die Sichtbarkeit V = (Max − Min) / (Max + Min) misst die Stärke des Musters und sinkt entsprechend. Aktivieren Sie den Detektor und beobachten Sie die Figur 2.</p>
+    <h2 style="margin-top:12px">Ein Spalt geschlossen</h2>
+    <p>Mit nur einem offenen Spalt entsteht keine Interferenz, weil keine zweite Welle zum Überlagern vorhanden ist. Am Schirm bleibt die Einzelspalt-Verteilung mit breiter Einhüllender und ohne Streifen. Die Streifen entstehen also erst durch das Zusammenwirken beider Öffnungen. Schließen Sie abwechselnd einen Spalt und vergleichen Sie das Muster bei gleicher Photonenzahl.</p>
+    <p style="font-size:13px;color:var(--muted)">Die Simulation rechnet mit einem klassischen Wellenmodell. Die Photonenanimation ist eine Veranschaulichung der statistischen Auftreffverteilung und keine Quantenfeldtheorie.</p>
+  </div>
+
+  <aside class="card">
+    <h2>Steuerung</h2>
+    <div class="ctrl">
+      <div class="btns">
+        <button id="play" class="primary">Start</button>
+        <button id="one">Ein Photon</button>
+        <button id="reset">Leeren</button>
+      </div>
+      <div class="field"><label for="lam">Wellenlänge λ <output id="vLam"></output></label><input id="lam" type="range" min="0.4" max="1.6" step="0.02" value="0.8"></div>
+      <div class="field"><label for="dsep">Spaltabstand d <output id="vD"></output></label><input id="dsep" type="range" min="2" max="8" step="0.1" value="4"></div>
+      <div class="field"><label for="aw">Spaltbreite a <output id="vA"></output></label><input id="aw" type="range" min="0.3" max="1.6" step="0.05" value="0.8"></div>
+      <div class="field"><label for="rate">Photonenrate <output id="vR"></output></label><input id="rate" type="range" min="1" max="200" step="1" value="20"></div>
+      <div class="field"><label for="tempo">Simulationstempo</label>
+        <select id="tempo"><option value="0.5">0,5×</option><option value="1" selected>1×</option><option value="2">2×</option></select></div>
+      <div class="field"><label for="disp">Darstellung Figur 1</label>
+        <select id="disp"><option value="field">Wellenfeld (Momentaufnahme)</option><option value="int">Intensität (zeitgemittelt)</option></select></div>
+      <div class="checks">
+        <label><input id="wp" type="checkbox">Welcher-Weg-Detektor</label>
+        <label><input id="flights" type="checkbox" checked>Photonenflug zeigen</label>
+      </div>
+      <div class="checks">
+        <label><input id="spO" type="checkbox" checked>Spalt oben offen</label>
+        <label><input id="spU" type="checkbox" checked>Spalt unten offen</label>
+      </div>
+    </div>
+
+    <div class="sec">
+      <h2>Auswertung</h2>
+      <table>
+        <tr><td>Photonen am Schirm</td><td id="nN">0</td></tr>
+        <tr><td>Streifenabstand Δy<small>λ · L / d, Weltmaßstab</small></td><td id="dy">–</td></tr>
+        <tr><td>Sichtbarkeit V<small>Theorie, |y| ≤ 6</small></td><td id="vis">–</td></tr>
+        <tr><td>Simulationszeit</td><td id="tt">0,0 s</td></tr>
+      </table>
+    </div>
+    <p class="cap" id="modeNote" style="margin-top:12px"></p>
+  </aside>
+</div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const DPR = window.devicePixelRatio || 1;
+const c1 = $('c1'), c2 = $('c2'), x1 = c1.getContext('2d'), x2 = c2.getContext('2d');
+const off = document.createElement('canvas'), ox = off.getContext('2d');
+
+// Welt in Einheiten (ungefähr Meter, nur relativ)
+const XMIN = -12, XMAX = 26, YMIN = -12, YMAX = 12, L = 24, XB = 0.25;
+const SRC = {x: -11, y: 0};
+const NX = 220, NY = 140, NS = 600, NB = 120, M = 7;     // Gitter, Schirmauflösung, Histogramm, Elementarquellen je Spalt
+const CSPEED = 6, DUR = 0.9, FADE = 0.6, MAXF = 25;     // Wellengeschwindigkeit, Flugdauer, Blitzdauer, max. sichtbare Flüge
+const BG = [10,15,28], WARM = [251,191,36], COOL = [56,189,248];
+off.width = NX; off.height = NY;
+
+let lam, dsep, aw, rate, wpMode = false, visib = 0;
+let slitOpen = [true, true];   // [oben, unten]
+let subs = [], phs = [], amp = [], phIn, valid, Iimg, iMax = 1;
+let yS, dyS, pth, cdf;
+let counts = new Float64Array(NB), N = 0, flights = [], tSim = 0, emitAcc = 0, playing = false;
+let last = performance.now(), lastUi = 0;
+
+const lerp = (a, b, q) => [a[0] + (b[0]-a[0])*q, a[1] + (b[1]-a[1])*q];
+
+function sizeCanvas(c){
+  const w = c.clientWidth, h = c.clientHeight;
+  if (c.width !== Math.round(w*DPR) || c.height !== Math.round(h*DPR)){
+    c.width = Math.round(w*DPR); c.height = Math.round(h*DPR);
+  }
+  return [w, h];
+}
+
+function readParams(){
+  lam = +$('lam').value; dsep = +$('dsep').value; aw = +$('aw').value; rate = +$('rate').value;
+  $('vLam').textContent = lam.toFixed(2); $('vD').textContent = dsep.toFixed(1);
+  $('vA').textContent = aw.toFixed(2); $('vR').textContent = rate + ' /s';
+}
+
+// Elementarquellen: je Spalt M Punkte über die Spaltbreite
+function buildModel(){
+  readParams();
+  slitOpen = [$('spO').checked, $('spU').checked];
+  const k = 2*Math.PI/lam;
+  subs = [];
+  for (const g of [0, 1]){
+    if (!slitOpen[g]) continue;
+    const c = g === 0 ? dsep/2 : -dsep/2;
+    for (let q = 0; q < M; q++) subs.push({y: c + aw*(q/(M-1) - 0.5), g});
+  }
+  const n = NX*NY, cw = (XMAX-XMIN)/NX, ch = (YMAX-YMIN)/NY;
+  valid = new Uint8Array(n); phIn = new Float32Array(n);
+  phs = subs.map(() => new Float32Array(n));
+  amp = subs.map(() => new Float32Array(n));
+  for (let j = 0; j < NY; j++) for (let i = 0; i < NX; i++){
+    const idx = j*NX + i, cx = XMIN + (i+0.5)*cw, cy = YMAX - (j+0.5)*ch;
+    if (Math.abs(cx) < XB){ valid[idx] = 0; continue; }          // Barriere
+    if (cx < 0){ valid[idx] = 2; phIn[idx] = k*cx; continue; }   // einfallende ebene Welle
+    valid[idx] = 1;
+    subs.forEach((s, q) => {
+      const r = Math.hypot(cx, cy - s.y);
+      phs[q][idx] = k*r; amp[q][idx] = 1/Math.sqrt(Math.max(r, lam));
+    });
+  }
+  buildIntensity(k);
+  buildScreen(k);
+}
+
+// Zeitgemittelte Intensität (zeitunabhängig): kohärent oder mit Welcher-Weg-Detektor
+function buildIntensity(){
+  const n = NX*NY;
+  Iimg = new Float32Array(n); iMax = 1e-9;
+  for (let idx = 0; idx < n; idx++){
+    const v = valid[idx];
+    if (v === 0) continue;
+    if (v === 2){ Iimg[idx] = 0.5; continue; }
+    const re = [0,0], im = [0,0];
+    for (let q = 0; q < subs.length; q++){
+      const g = subs[q].g, a = amp[q][idx], p = phs[q][idx];
+      re[g] += a*Math.cos(p); im[g] += a*Math.sin(p);
+    }
+    const I = wpMode ? (re[0]**2 + im[0]**2 + re[1]**2 + im[1]**2)
+                     : ((re[0]+re[1])**2 + (im[0]+im[1])**2);
+    Iimg[idx] = I; if (I > iMax) iMax = I;
+  }
+}
+
+// Theoretische Schirmverteilung (Wellenrechnung) und Ziehfunktion für Photonen
+function buildScreen(){
+  const k = 2*Math.PI/lam;
+  yS = new Float64Array(NS); dyS = (YMAX-YMIN)/NS;
+  const I = new Float64Array(NS);
+  for (let i = 0; i < NS; i++){
+    const y = YMIN + (i+0.5)*dyS; yS[i] = y;
+    const re = [0,0], im = [0,0];
+    for (const s of subs){
+      const r = Math.hypot(L, y - s.y), a = 1/Math.sqrt(Math.max(r, lam)), p = k*r;
+      re[s.g] += a*Math.cos(p); im[s.g] += a*Math.sin(p);
+    }
+    I[i] = wpMode ? (re[0]**2 + im[0]**2 + re[1]**2 + im[1]**2)
+                  : ((re[0]+re[1])**2 + (im[0]+im[1])**2);
+  }
+  let tot = 0; for (let i = 0; i < NS; i++) tot += I[i]*dyS;
+  pth = new Float64Array(NS); cdf = new Float64Array(NS);
+  if (tot > 0){
+    for (let i = 0; i < NS; i++) pth[i] = I[i]/tot;
+    let c = 0; for (let i = 0; i < NS; i++){ c += pth[i]*dyS; cdf[i] = c; }
+    for (let i = 0; i < NS; i++) cdf[i] /= c;
+  } else cdf.fill(1);
+  let mx = -Infinity, mn = Infinity;
+  for (let i = 0; i < NS; i++) if (Math.abs(yS[i]) <= 6){ mx = Math.max(mx, pth[i]); mn = Math.min(mn, pth[i]); }
+  const both = slitOpen[0] && slitOpen[1];
+  visib = both && tot > 0 ? (mx - mn)/(mx + mn) : 0;
+  $('dy').textContent = both ? (lam*L/dsep).toFixed(2) : '–';
+  $('vis').textContent = both ? visib.toFixed(2) : '–';
+}
+
+function sampleY(){
+  const u = Math.random(); let lo = 0, hi = NS-1;
+  while (lo < hi){ const m = (lo+hi) >> 1; if (cdf[m] < u) lo = m+1; else hi = m; }
+  return yS[lo] + (Math.random()-0.5)*dyS;
+}
+
+function emitPhoton(){
+  if (!slitOpen[0] && !slitOpen[1]) return;
+  const yh = sampleY();
+  const b = Math.min(NB-1, Math.max(0, Math.floor((yh-YMIN)/(YMAX-YMIN)*NB)));
+  counts[b]++; N++;
+  const opened = [0, 1].filter(g => slitOpen[g]);
+  const g = opened[Math.floor(Math.random()*opened.length)];
+  const c = g === 0 ? dsep/2 : -dsep/2;   // Öffnung zufällig, Weg bleibt unbestimmt
+  flights.push({yb: c + aw*(Math.random()-0.5), yh, age: 0});
+  if (flights.length > MAXF) flights.shift();
+}
+
+function resetStats(){
+  counts.fill(0); N = 0; flights = []; emitAcc = 0;
+  $('nN').textContent = '0';
+}
+
+// ---------- Figur 1: Wellenfeld, Barriere, Quelle, Schirm, Photonen ----------
+function drawField(w, h){
+  const eff = wpMode ? 'int' : $('disp').value;
+  const n = NX*NY, img = ox.createImageData(NX, NY), d = img.data;
+  const wt = CSPEED*(2*Math.PI/lam)*tSim;
+  for (let idx = 0; idx < n; idx++){
+    const v = valid[idx];
+    let a = 0, col = WARM;
+    if (eff === 'field'){
+      let val = 0;
+      if (v === 2) val = 0.6*Math.cos(phIn[idx] - wt);
+      else if (v === 1){
+        let s = 0;
+        for (let q = 0; q < subs.length; q++) s += amp[q][idx]*Math.cos(phs[q][idx] - wt);
+        val = s/5;
+      }
+      if (val < 0) col = COOL;
+      a = Math.min(1, Math.abs(val));
+    } else {
+      a = v === 0 ? 0 : Math.min(1, Math.sqrt(Iimg[idx]/iMax));
+    }
+    d[4*idx]   = BG[0]*(1-a) + col[0]*a;
+    d[4*idx+1] = BG[1]*(1-a) + col[1]*a;
+    d[4*idx+2] = BG[2]*(1-a) + col[2]*a;
+    d[4*idx+3] = 255;
+  }
+  ox.putImageData(img, 0, 0);
+  x1.imageSmoothingEnabled = true;
+  x1.drawImage(off, 0, 0, w, h);
+}
+
+function drawOverlay(w, h){
+  const X = x => (x-XMIN)/(XMAX-XMIN)*w, Y = y => (YMAX-y)/(YMAX-YMIN)*h;
+  // Barriere mit zwei Öffnungen
+  x1.fillStyle = '#8b98ad';
+  const bx = X(-XB), bw = X(XB) - X(-XB);
+  const ops = [];
+  if (slitOpen[1]) ops.push([-dsep/2 - aw/2, -dsep/2 + aw/2]);
+  if (slitOpen[0]) ops.push([dsep/2 - aw/2, dsep/2 + aw/2]);
+  const segs = []; let prev = YMIN;
+  for (const [lo, hi] of ops){ segs.push([prev, lo]); prev = hi; }
+  segs.push([prev, YMAX]);
+  for (const [lo, hi] of segs) if (hi > lo) x1.fillRect(bx, Y(hi), bw, Y(lo) - Y(hi));
+  // Schirm
+  x1.strokeStyle = 'rgba(226,232,240,0.55)'; x1.lineWidth = 1.5; x1.setLineDash([6,5]);
+  x1.beginPath(); x1.moveTo(X(L), 0); x1.lineTo(X(L), h); x1.stroke(); x1.setLineDash([]);
+  // Quelle
+  x1.fillStyle = '#e2e8f0';
+  x1.beginPath(); x1.arc(X(SRC.x), Y(SRC.y), 4, 0, Math.PI*2); x1.fill();
+  // Beschriftung
+  x1.font = '12px "IBM Plex Sans", sans-serif'; x1.fillStyle = 'rgba(226,232,240,0.85)';
+  x1.fillText('Quelle', X(SRC.x) - 12, Y(SRC.y) + 18);
+  x1.fillText('Doppelspalt', X(0) - 36, Y(YMAX) + 16);
+  x1.fillText('Schirm', X(L) - 22, Y(YMAX) + 16);
+  // Photonen
+  if ($('flights').checked){
+    for (const f of flights){
+      const p = Math.min(1, f.age/DUR);
+      const P0 = [SRC.x, SRC.y], P1 = [0, f.yb], P2 = [L, f.yh];
+      const pos = q => q < 0.5 ? lerp(P0, P1, q*2) : lerp(P1, P2, (q-0.5)*2);
+      if (f.age < DUR){
+        x1.lineWidth = 1.6;
+        for (let s = 0; s < 12; s++){
+          const q0 = Math.max(0, p - 0.25 + 0.25*s/12), q1 = Math.max(0, p - 0.25 + 0.25*(s+1)/12);
+          const a = pos(q0), b = pos(q1);
+          x1.strokeStyle = `rgba(251,191,36,${(s+1)/12*0.8})`;
+          x1.beginPath(); x1.moveTo(X(a[0]), Y(a[1])); x1.lineTo(X(b[0]), Y(b[1])); x1.stroke();
+        }
+        const hd = pos(p);
+        x1.fillStyle = '#fff7d6';
+        x1.beginPath(); x1.arc(X(hd[0]), Y(hd[1]), 3.2, 0, Math.PI*2); x1.fill();
+      } else {
+        const al = 1 - (f.age - DUR)/FADE;
+        x1.fillStyle = `rgba(251,191,36,${al})`;
+        x1.beginPath(); x1.arc(X(L), Y(f.yh), 4 + 6*(1-al), 0, Math.PI*2); x1.fill();
+      }
+    }
+  }
+}
+
+// ---------- Figur 2: Auftreffverteilung ----------
+function drawHist(w, h){
+  const Y = y => (YMAX-y)/(YMAX-YMIN)*h;
+  x2.fillStyle = `rgb(${BG[0]},${BG[1]},${BG[2]})`; x2.fillRect(0, 0, w, h);
+  const binH = (YMAX-YMIN)/NB;
+  const hd = new Float64Array(NB);
+  let mh = 0; for (let b = 0; b < NB; b++){ hd[b] = N ? counts[b]/(N*binH) : 0; mh = Math.max(mh, hd[b]); }
+  let mt = 0; for (let i = 0; i < NS; i++) mt = Math.max(mt, pth[i]);
+  const xs = Math.max(mh, mt)*1.12 || 1;
+  const X = v => v/xs*(w-10);
+  // Hilfslinien
+  x2.strokeStyle = 'rgba(148,163,184,0.25)'; x2.lineWidth = 1; x2.setLineDash([3,4]);
+  for (const yv of [-6, 0, 6]){ x2.beginPath(); x2.moveTo(0, Y(yv)); x2.lineTo(w, Y(yv)); x2.stroke(); }
+  x2.setLineDash([]);
+  // Histogramm
+  x2.fillStyle = 'rgba(251,191,36,0.78)';
+  for (let b = 0; b < NB; b++){
+    const top = Y(YMIN + (b+1)*binH), bot = Y(YMIN + b*binH);
+    if (hd[b] > 0) x2.fillRect(0, top, X(hd[b]), Math.max(1, bot - top - 0.6));
+  }
+  // Theorie
+  x2.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue('--theory').trim() || '#22d3ee';
+  x2.lineWidth = 2; x2.beginPath();
+  for (let i = 0; i < NS; i++){
+    const px = X(pth[i]), py = Y(yS[i]);
+    i ? x2.lineTo(px, py) : x2.moveTo(px, py);
+  }
+  x2.stroke();
+  x2.font = '12px "IBM Plex Mono", monospace'; x2.fillStyle = 'rgba(226,232,240,0.85)';
+  x2.fillText('N = ' + N, 8, 16);
+}
+
+function draw(){
+  const [w, h] = sizeCanvas(c1);
+  c2.style.height = h + 'px';
+  const [w2, h2] = sizeCanvas(c2);
+  x1.setTransform(DPR,0,0,DPR,0,0); x1.clearRect(0,0,w,h);
+  drawField(w, h); drawOverlay(w, h);
+  x2.setTransform(DPR,0,0,DPR,0,0);
+  drawHist(w2, h2);
+}
+
+function ui(){
+  $('nN').textContent = N;
+  $('tt').textContent = tSim.toFixed(1).replace('.', ',') + ' s';
+  const closed = [!slitOpen[0] ? 'oben' : null, !slitOpen[1] ? 'unten' : null].filter(Boolean);
+  let note = wpMode ? 'Welcher-Weg-Detektor aktiv: Die Welle wird nur als Intensität dargestellt, da keine kohärente Überlagerung mehr stattfindet. ' : '';
+  if (closed.length) note += 'Geschlossen: Spalt ' + closed.join(' und ') + '. ';
+  if (!slitOpen[0] && !slitOpen[1]) note = 'Beide Spalte geschlossen: Kein Photon erreicht den Schirm.';
+  else if (closed.length === 1) note += 'Mit einem offenen Spalt gibt es keine Interferenz, nur die Einzelspaltverteilung.';
+  $('modeNote').textContent = note.trim();
+}
+
+function frame(now){
+  const dt = Math.min(0.1, (now - last)/1000); last = now;
+  if (playing){
+    const sdt = dt*(+$('tempo').value);
+    tSim += sdt; emitAcc += rate*sdt;
+    while (emitAcc >= 1){ emitAcc -= 1; emitPhoton(); }
+  }
+  const fdt = dt*(+$('tempo').value);   // Einzelphotonen fliegen auch im Pausenmodus
+  for (const f of flights) f.age += fdt;
+  flights = flights.filter(f => f.age < DUR + FADE);
+  draw();
+  if (now - lastUi > 150){ lastUi = now; ui(); }
+  requestAnimationFrame(frame);
+}
+
+// ---------- Bedienung ----------
+$('play').onclick = () => {
+  playing = !playing;
+  $('play').textContent = playing ? 'Pause' : 'Start';
+  $('play').className = playing ? '' : 'primary';
+};
+$('one').onclick = () => { emitPhoton(); ui(); };
+$('reset').onclick = resetStats;
+$('rate').oninput = () => { readParams(); };
+for (const id of ['lam','dsep','aw']){
+  $(id).oninput = () => { buildModel(); };
+  $(id).onchange = () => { resetStats(); };
+}
+$('wp').onchange = () => { wpMode = $('wp').checked; buildModel(); resetStats(); };
+$('spO').onchange = () => { buildModel(); resetStats(); };
+$('spU').onchange = () => { buildModel(); resetStats(); };
+
+buildModel();
+resetStats();
+readParams();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

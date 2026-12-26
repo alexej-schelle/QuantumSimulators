@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Feature Map für einen Quantenschaltkreis</title>
+<style>
+:root{--bg:#f3f5f7;--card:#ffffff;--line:#d3dce3;--ink:#1c2a33;--mut:#5d6d78;--acc:#1f8f7a}
+*{box-sizing:border-box}
+body{margin:0;padding:20px;background:var(--bg);color:var(--ink);font:15px/1.4 system-ui,-apple-system,sans-serif}
+h1{font:500 1.4rem Georgia,serif;margin:0 auto 14px;max-width:1200px}
+.grid{display:grid;grid-template-columns:1.05fr 1fr;gap:14px;max-width:1200px;margin:0 auto}
+.span{grid-column:1/-1}
+.card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:14px}
+.controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px 18px;align-items:end}
+.ctl{display:flex;flex-direction:column;gap:4px;font-size:.85rem;color:var(--mut)}
+.ctl output{color:var(--ink);font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;accent-color:var(--acc);margin:0}
+select,button{font:inherit;color:var(--ink);background:#fff;border:1px solid var(--line);border-radius:6px;padding:6px 10px}
+button{cursor:pointer}
+button:hover,select:hover{border-color:var(--acc)}
+.row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+canvas{width:100%;height:auto;display:block;touch-action:none}
+.hd{display:flex;justify-content:space-between;gap:8px;margin-bottom:8px;font-size:.9rem;color:var(--mut)}
+.hd output{color:var(--ink);font-variant-numeric:tabular-nums}
+.spheres{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.stats{display:flex;flex-wrap:wrap;gap:10px 30px;margin-top:12px;font-variant-numeric:tabular-nums}
+.stats div{font-size:.8rem;color:var(--mut)}
+.stats b{display:block;font-size:1.15rem;font-weight:500;color:var(--ink)}
+.formula{font:.88rem ui-monospace,Menlo,Consolas,monospace;color:var(--mut);margin:4px 0}
+ol{margin:0;padding-left:20px;color:var(--mut)}
+ol li{margin:4px 0}
+#err{display:none;color:#b00020}
+@media(max-width:900px){.grid{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<h1>Feature Map für einen Quantenschaltkreis</h1>
+
+<div class="grid">
+
+  <div class="card span">
+    <div class="controls">
+      <div class="ctl"><span>x₁ <output id="o_x1"></output></span><input type="range" id="x1" min="0" max="6.2832" step="0.01" value="0.8"></div>
+      <div class="ctl"><span>x₂ <output id="o_x2"></output></span><input type="range" id="x2" min="0" max="6.2832" step="0.01" value="1.9"></div>
+      <div class="ctl"><span>y₁ (Referenz) <output id="o_y1"></output></span><input type="range" id="y1" min="0" max="6.2832" step="0.01" value="1.2"></div>
+      <div class="ctl"><span>y₂ (Referenz) <output id="o_y2"></output></span><input type="range" id="y2" min="0" max="6.2832" step="0.01" value="2.4"></div>
+      <div class="ctl">Wiederholungen
+        <select id="reps"><option value="1">1</option><option value="2">2</option><option value="3">3</option></select>
+      </div>
+      <div class="ctl">Verschränkung
+        <label class="row"><input type="checkbox" id="ent" checked> ZZ-Term aktiv</label>
+      </div>
+      <div class="ctl">Referenz
+        <div class="row"><button id="setY">y ← x</button></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card span">
+    <canvas id="circ" width="1200" height="220"></canvas>
+  </div>
+
+  <div class="card">
+    <div class="hd"><span>Kernel K(x, y) über x · Klick setzt x</span><span>Referenz y markiert</span></div>
+    <canvas id="heat" width="600" height="600"></canvas>
+  </div>
+
+  <div class="card">
+    <div class="hd"><span>Qubit 1</span><span>|r₁| <output id="r1">–</output></span></div>
+    <div class="spheres">
+      <canvas id="bA" width="600" height="600"></canvas>
+      <canvas id="bB" width="600" height="600"></canvas>
+    </div>
+    <div class="hd" style="margin:8px 0 0"><span>Qubit 2 (rechts)</span><span>|r₂| <output id="r2">–</output></span></div>
+    <div class="stats">
+      <div>K(x, y)<b id="s_K">–</b></div>
+      <div>p₀₀ · p₀₁ · p₁₀ · p₁₁<b id="s_p">–</b></div>
+    </div>
+  </div>
+
+  <div class="card span">
+    <div class="formula">|φ(x)⟩ = [ CNOT · P(2φ₁₂) · CNOT · P(2x₁)⊗P(2x₂) · H⊗H ]^reps |00⟩, mit φ₁₂ = (π − x₁)(π − x₂)</div>
+    <div class="formula">K(x, y) = |⟨φ(y)|φ(x)⟩|²</div>
+  </div>
+
+  <div class="card span">
+    <ol>
+      <li>Verschränkung ausschalten (reps = 1): K(x, y) = cos²(x₁−y₁)·cos²(x₂−y₂). Im Heatmap nachprüfen.</li>
+      <li>Verschränkung einschalten: Wo liegen die Nullstellen von K im Heatmap, und wie verändern sie sich bei reps = 2?</li>
+      <li>Referenz auf x setzen und den Wert K(x, x) = 1 mit dem Heatmap-Muster vergleichen.</li>
+    </ol>
+  </div>
+
+  <div id="err" class="card span"></div>
+</div>
+
+<script>
+const TAU = 2 * Math.PI, PI = Math.PI, N = 96;
+const $ = id => document.getElementById(id);
+const INK = '28,42,51', MUT = '93,109,120', ACC = '31,143,122';
+const COL = { q1: '0,128,110', q2: '210,105,20' };
+
+let reps = 1, ent = true, yaw = 0.75, pitch = 0.4;
+let gR = null, gI = null, K = new Float64Array(N * N);
+const hm = document.createElement('canvas');
+hm.width = N; hm.height = N;
+const hctx = hm.getContext('2d');
+const img = hctx.createImageData(N, N);
+
+// Zustand |φ(x)> auf zwei Qubits; Index 2*q1 + q2, q1 = höchstes Bit
+function evolve(x1, x2) {
+  const r = [1, 0, 0, 0], im = [0, 0, 0, 0];
+  const H = m => {
+    const s = Math.SQRT1_2;
+    for (let i = 0; i < 4; i++) if (!(i & m)) {
+      const j = i | m;
+      const ar = r[i], ai = im[i], br = r[j], bi = im[j];
+      r[i] = (ar + br) * s; im[i] = (ai + bi) * s;
+      r[j] = (ar - br) * s; im[j] = (ai - bi) * s;
+    }
+  };
+  const P = (m, th) => {
+    const c = Math.cos(th), s = Math.sin(th);
+    for (let i = 0; i < 4; i++) if (i & m) {
+      const a = r[i], b = im[i];
+      r[i] = a * c - b * s; im[i] = a * s + b * c;
+    }
+  };
+  const CX = (mc, mt) => {
+    for (let i = 0; i < 4; i++) if ((i & mc) && !(i & mt)) {
+      const j = i | mt;
+      [r[i], r[j]] = [r[j], r[i]];
+      [im[i], im[j]] = [im[j], im[i]];
+    }
+  };
+  for (let k = 0; k < reps; k++) {
+    H(2); H(1);
+    P(2, 2 * x1); P(1, 2 * x2);
+    if (ent) { CX(2, 1); P(1, 2 * (PI - x1) * (PI - x2)); CX(2, 1); }
+  }
+  return { r, im };
+}
+
+// Reduzierte Blochvektoren der beiden Qubits
+function reduced(s) {
+  const r = s.r, im = s.im, P = i => r[i] * r[i] + im[i] * im[i];
+  let a01r = 0, a01i = 0, b01r = 0, b01i = 0;
+  for (let b = 0; b < 2; b++) {
+    const x = r[b], y = im[b], u = r[2 + b], v = im[2 + b];
+    a01r += x * u + y * v; a01i += y * u - x * v;
+  }
+  for (let a = 0; a < 2; a++) {
+    const x = r[2 * a], y = im[2 * a], u = r[2 * a + 1], v = im[2 * a + 1];
+    b01r += x * u + y * v; b01i += y * u - x * v;
+  }
+  return {
+    r1: [2 * a01r, -2 * a01i, (P(0) + P(1)) - (P(2) + P(3))],
+    r2: [2 * b01r, -2 * b01i, (P(0) + P(2)) - (P(1) + P(3))],
+    p: [P(0), P(1), P(2), P(3)]
+  };
+}
+
+function overlap2(s, t) {                 // |<t|s>|²
+  let re = 0, im2 = 0;
+  for (let k = 0; k < 4; k++) {
+    re += t.r[k] * s.r[k] + t.im[k] * s.im[k];
+    im2 += t.r[k] * s.im[k] - t.im[k] * s.r[k];
+  }
+  return re * re + im2 * im2;
+}
+
+function buildGrid() {
+  gR = new Float64Array(N * N * 4); gI = new Float64Array(N * N * 4);
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    const s = evolve((i + 0.5) / N * TAU, (j + 0.5) / N * TAU);
+    const b = (j * N + i) * 4;
+    for (let k = 0; k < 4; k++) { gR[b + k] = s.r[k]; gI[b + k] = s.im[k]; }
+  }
+}
+
+function buildKernel() {
+  const y = evolve(+$('y1').value, +$('y2').value);
+  for (let c = 0; c < N * N; c++) {
+    let re = 0, im2 = 0;
+    const b = c * 4;
+    for (let k = 0; k < 4; k++) {
+      const xr = gR[b + k], xi = gI[b + k], yr = y.r[k], yi = y.im[k];
+      re += yr * xr + yi * xi;
+      im2 += yr * xi - yi * xr;
+    }
+    K[c] = re * re + im2 * im2;
+  }
+}
+
+const STOPS = [[0, [251, 251, 247]], [0.5, [127, 196, 179]], [1, [11, 79, 108]]];
+function cmap(v) {
+  v = Math.max(0, Math.min(1, v));
+  for (let k = 1; k < STOPS.length; k++) {
+    if (v <= STOPS[k][0]) {
+      const [t0, c0] = STOPS[k - 1], [t1, c1] = STOPS[k];
+      const f = (v - t0) / (t1 - t0);
+      return c0.map((c, i) => c + (c1[i] - c) * f);
+    }
+  }
+  return STOPS[STOPS.length - 1][1];
+}
+
+const HEAT = { L: 50, T: 12, R: 12, B: 40 };
+function heatBox() {
+  const W = $('heat').width, H = $('heat').height;
+  return { x: HEAT.L, y: HEAT.T, w: W - HEAT.L - HEAT.R, h: H - HEAT.T - HEAT.B };
+}
+
+function drawHeat(x1, x2) {
+  const cv = $('heat'), g = cv.getContext('2d'), W = cv.width, H = cv.height;
+  const d = img.data;
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    const c = cmap(K[j * N + i]);
+    const p = (((N - 1 - j) * N) + i) * 4;
+    d[p] = c[0]; d[p + 1] = c[1]; d[p + 2] = c[2]; d[p + 3] = 255;
+  }
+  hctx.putImageData(img, 0, 0);
+  g.clearRect(0, 0, W, H);
+  const b = heatBox();
+  g.imageSmoothingEnabled = false;
+  g.drawImage(hm, b.x, b.y, b.w, b.h);
+  g.strokeStyle = `rgba(${INK},0.35)`; g.lineWidth = 1; g.strokeRect(b.x, b.y, b.w, b.h);
+
+  const labs = ['0', 'π/2', 'π', '3π/2', '2π'];
+  g.fillStyle = `rgb(${MUT})`; g.font = '15px system-ui,sans-serif';
+  g.textAlign = 'center'; g.textBaseline = 'top';
+  labs.forEach((s, k) => g.fillText(s, b.x + b.w * k / 4, b.y + b.h + 8));
+  g.textAlign = 'right'; g.textBaseline = 'middle';
+  labs.forEach((s, k) => g.fillText(s, b.x - 8, b.y + b.h - b.h * k / 4));
+  g.textAlign = 'center'; g.textBaseline = 'bottom';
+  g.fillText('x₁', b.x + b.w / 2, H - 2);
+
+  const pt = (xa, xb) => [b.x + b.w * xa / TAU, b.y + b.h * (1 - xb / TAU)];
+  const [yx, yy] = pt(+$('y1').value, +$('y2').value);
+  g.fillStyle = `rgb(${INK})`; g.fillRect(yx - 7, yy - 7, 14, 14);
+  g.strokeStyle = '#fff'; g.lineWidth = 2; g.strokeRect(yx - 7, yy - 7, 14, 14);
+  const [mx, my] = pt(x1, x2);
+  g.beginPath(); g.arc(mx, my, 9, 0, TAU); g.fillStyle = '#fff'; g.fill();
+  g.lineWidth = 3; g.strokeStyle = `rgb(${INK})`; g.stroke();
+  g.beginPath(); g.arc(mx, my, 3, 0, TAU); g.fillStyle = `rgb(${INK})`; g.fill();
+}
+
+// Schaltkreis-Diagramm
+function drawCircuit(x1, x2) {
+  const cv = $('circ'), g = cv.getContext('2d'), W = cv.width, H = cv.height;
+  g.clearRect(0, 0, W, H);
+  const yA = H * 0.3, yB = H * 0.7;
+  const cols = [];
+  for (let k = 0; k < reps; k++) {
+    cols.push({ kind: 'h', a: 'H', b: 'H' });
+    cols.push({ kind: 'p', a: `P(2x₁)`, b: `P(2x₂)` });
+    if (ent) {
+      cols.push({ kind: 'cx' });
+      cols.push({ kind: 'pz', b: `P(2φ₁₂)` });
+      cols.push({ kind: 'cx' });
+    }
+  }
+  const STEP = Math.min(84, (W - 110) / Math.max(1, cols.length));
+  g.strokeStyle = `rgba(${INK},0.35)`; g.lineWidth = 2;
+  g.beginPath(); g.moveTo(60, yA); g.lineTo(W - 20, yA); g.moveTo(60, yB); g.lineTo(W - 20, yB); g.stroke();
+  g.font = '20px system-ui,sans-serif'; g.fillStyle = `rgb(${INK})`;
+  g.textAlign = 'left'; g.textBaseline = 'middle';
+  g.fillText('q₁', 14, yA); g.fillText('q₂', 14, yB);
+
+  const box = (x, y, label, rgb) => {
+    g.fillStyle = '#fff'; g.strokeStyle = `rgb(${rgb})`; g.lineWidth = 2;
+    const w = Math.max(54, label.length * 10), h = 34;
+    g.fillRect(x - w / 2, y - h / 2, w, h); g.strokeRect(x - w / 2, y - h / 2, w, h);
+    g.fillStyle = `rgb(${INK})`; g.font = '17px system-ui,sans-serif';
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText(label, x, y);
+  };
+  cols.forEach((c, k) => {
+    const x = 90 + k * STEP;
+    if (c.kind === 'h') { box(x, yA, c.a, COL.q1); box(x, yB, c.b, COL.q2); }
+    if (c.kind === 'p') { box(x, yA, c.a, COL.q1); box(x, yB, c.b, COL.q2); }
+    if (c.kind === 'pz') { box(x, yB, c.b, COL.q2); }
+    if (c.kind === 'cx') {
+      g.strokeStyle = `rgb(${INK})`; g.lineWidth = 2;
+      g.beginPath(); g.moveTo(x, yA); g.lineTo(x, yB); g.stroke();
+      g.beginPath(); g.arc(x, yA, 6, 0, TAU); g.fillStyle = `rgb(${INK})`; g.fill();
+      g.beginPath(); g.arc(x, yB, 13, 0, TAU); g.fillStyle = '#fff'; g.fill(); g.stroke();
+      g.beginPath(); g.moveTo(x - 9, yB); g.lineTo(x + 9, yB); g.moveTo(x, yB - 9); g.lineTo(x, yB + 9); g.stroke();
+    }
+  });
+  if (!ent) {
+    g.fillStyle = `rgb(${MUT})`; g.font = '15px system-ui,sans-serif'; g.textAlign = 'right'; g.textBaseline = 'bottom';
+    g.fillText('ohne ZZ-Term', W - 20, H - 6);
+  }
+}
+
+// Blochkugel (hell)
+function drawSphere(id, v, rgb) {
+  const cv = $(id), g = cv.getContext('2d'), W = cv.width, H = cv.height;
+  const cx = W / 2, cy = H / 2, R = W * 0.36;
+  const Pr = (x, y, z) => {
+    const c = Math.cos(yaw), s = Math.sin(yaw), x1 = c * x - s * y, y1 = s * x + c * y;
+    const cp = Math.cos(pitch), sp = Math.sin(pitch), y2 = cp * y1 - sp * z, z2 = sp * y1 + cp * z;
+    return { x: cx + R * x1, y: cy - R * z2, d: -y2 };
+  };
+  g.clearRect(0, 0, W, H);
+  const grd = g.createRadialGradient(cx - R * 0.35, cy - R * 0.4, R * 0.05, cx, cy, R);
+  grd.addColorStop(0, '#ffffff'); grd.addColorStop(1, '#d6e2e9');
+  g.beginPath(); g.arc(cx, cy, R, 0, TAU); g.fillStyle = grd; g.fill();
+  g.lineWidth = 2; g.strokeStyle = `rgba(${INK},0.35)`; g.stroke();
+  const ring = f => {
+    g.beginPath();
+    for (let i = 0; i <= 120; i++) {
+      const u = i / 120 * TAU, p = Pr(...f(Math.cos(u), Math.sin(u)));
+      if (i) g.lineTo(p.x, p.y); else g.moveTo(p.x, p.y);
+    }
+    g.strokeStyle = `rgba(${INK},0.2)`; g.lineWidth = 1.5; g.stroke();
+  };
+  ring((c, s) => [c, s, 0]); ring((c, s) => [c, 0, s]); ring((c, s) => [0, c, s]);
+  g.font = Math.round(W * 0.05) + 'px system-ui,sans-serif';
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  [[[0, 0, 1], '|0⟩'], [[0, 0, -1], '|1⟩'], [[1, 0, 0], '|+⟩'], [[-1, 0, 0], '|−⟩'], [[0, 1, 0], '|+i⟩'], [[0, -1, 0], '|−i⟩']]
+    .forEach(([p, l]) => {
+      const q = Pr(...p);
+      g.fillStyle = `rgba(${INK},${q.d > 0 ? 0.85 : 0.35})`;
+      g.fillText(l, cx + (q.x - cx) * 1.14, cy + (q.y - cy) * 1.14);
+    });
+  const o = Pr(0, 0, 0), q = Pr(...v);
+  g.beginPath(); g.moveTo(o.x, o.y); g.lineTo(q.x, q.y);
+  g.setLineDash(q.d > 0 ? [] : [10, 8]);
+  g.strokeStyle = `rgb(${rgb})`; g.lineWidth = 7; g.stroke(); g.setLineDash([]);
+  g.beginPath(); g.arc(q.x, q.y, 12, 0, TAU); g.fillStyle = `rgb(${rgb})`; g.fill();
+  g.beginPath(); g.arc(cx, cy, 5, 0, TAU); g.fillStyle = `rgba(${INK},0.6)`; g.fill();
+}
+
+function upd() {
+  ['x1', 'x2', 'y1', 'y2'].forEach(id => {
+    const v = +$(id).value;
+    $('o_' + id).textContent = v.toFixed(2) + ' (' + (v / PI).toFixed(2) + 'π)';
+  });
+}
+
+function frame() {
+  try {
+    const x1 = +$('x1').value, x2 = +$('x2').value;
+    const s = evolve(x1, x2);
+    const red = reduced(s);
+    const yref = evolve(+$('y1').value, +$('y2').value);
+    const kval = overlap2(s, yref);
+    drawHeat(x1, x2);
+    drawCircuit(x1, x2);
+    drawSphere('bA', red.r1, COL.q1);
+    drawSphere('bB', red.r2, COL.q2);
+    const len = v => Math.hypot(...v).toFixed(3);
+    $('r1').textContent = len(red.r1);
+    $('r2').textContent = len(red.r2);
+    $('s_K').textContent = kval.toFixed(4);
+    $('s_p').textContent = red.p.map(p => p.toFixed(3)).join(' · ');
+    requestAnimationFrame(frame);
+  } catch (e) {
+    $('err').style.display = 'block';
+    $('err').textContent = 'Fehler in der Simulation: ' + e.message;
+  }
+}
+
+function rebuild() { buildGrid(); buildKernel(); }
+
+['x1', 'x2'].forEach(id => $(id).addEventListener('input', upd));
+['y1', 'y2'].forEach(id => $(id).addEventListener('input', () => { upd(); buildKernel(); }));
+$('reps').addEventListener('change', e => { reps = +e.target.value; rebuild(); });
+$('ent').addEventListener('change', e => { ent = e.target.checked; rebuild(); });
+$('setY').addEventListener('click', () => {
+  $('y1').value = $('x1').value; $('y2').value = $('x2').value; upd(); buildKernel();
+});
+
+// Klick ins Heatmap setzt x
+{
+  const cv = $('heat');
+  const setFromEvent = e => {
+    const rect = cv.getBoundingClientRect();
+    const sx = (e.clientX - rect.left) * cv.width / rect.width;
+    const sy = (e.clientY - rect.top) * cv.height / rect.height;
+    const b = heatBox();
+    const x1 = Math.max(0, Math.min(TAU, (sx - b.x) / b.w * TAU));
+    const x2 = Math.max(0, Math.min(TAU, (1 - (sy - b.y) / b.h) * TAU));
+    $('x1').value = x1.toFixed(2); $('x2').value = x2.toFixed(2); upd();
+  };
+  let down = false;
+  cv.addEventListener('pointerdown', e => { down = true; cv.setPointerCapture(e.pointerId); setFromEvent(e); });
+  cv.addEventListener('pointermove', e => { if (down) setFromEvent(e); });
+  const up = () => { down = false; };
+  cv.addEventListener('pointerup', up);
+  cv.addEventListener('pointercancel', up);
+}
+
+// Kugeln drehen
+let drag = null;
+for (const id of ['bA', 'bB']) {
+  const cv = $(id);
+  cv.addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY }; cv.setPointerCapture(e.pointerId); });
+  cv.addEventListener('pointermove', e => {
+    if (!drag) return;
+    yaw += (e.clientX - drag.x) * 0.01;
+    pitch = Math.max(-1.5, Math.min(1.5, pitch + (e.clientY - drag.y) * 0.01));
+    drag = { x: e.clientX, y: e.clientY };
+  });
+  const end = () => { drag = null; };
+  cv.addEventListener('pointerup', end);
+  cv.addEventListener('pointercancel', end);
+}
+
+upd();
+rebuild();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

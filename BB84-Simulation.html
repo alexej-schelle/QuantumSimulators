@@ -1,0 +1,432 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BB84: Quantenschlüsselverteilung</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#eef1f4;--surface:#ffffff;--text:#16202e;--muted:#56627a;--border:#d5dce6;
+  --accent:#1d4ed8;--ok:#15803d;--bad:#b91c1c;--plus:#b45309;--cross:#0e7490;--eve:#be185d;
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#0c131e;--surface:#152030;--text:#e4eaf3;--muted:#97a4bb;--border:#2a3a51;
+    --accent:#7aa7ff;--ok:#4ade80;--bad:#f87171;--plus:#fbbf24;--cross:#22d3ee;--eve:#f472b6;
+    color-scheme:dark;
+  }
+}
+*{box-sizing:border-box}
+body{margin:0;padding:20px;background:var(--bg);color:var(--text);font:15px/1.55 "IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif}
+h1{font-size:21px;font-weight:600;margin:0 0 4px;letter-spacing:-.01em}
+h2{font-size:14px;font-weight:600;margin:0 0 8px}
+.sub{color:var(--muted);margin:0 0 18px;max-width:74ch}
+.wrap{max-width:1220px;margin:0 auto}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:14px}
+.fig{background:#0a0f1c;border-radius:6px;display:block;width:100%;height:auto}
+#c1{aspect-ratio:2.6/1}
+#c2{aspect-ratio:1.25/1}
+.cap{font-size:13px;color:var(--muted);margin:10px 0 0;line-height:1.5}
+.cap b{color:var(--text);font-weight:600}
+.row1{margin-bottom:14px}
+.row2{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:14px;align-items:start}
+@media (max-width:940px){.row2{grid-template-columns:1fr}}
+.prose{max-width:74ch;margin-top:14px}
+.prose p{margin:0 0 10px}
+.formula{font-family:"IBM Plex Mono",monospace;font-size:13px;background:var(--bg);border-radius:6px;padding:8px 10px;margin:8px 0 12px;overflow-x:auto;white-space:nowrap}
+.ctrl{display:grid;gap:11px}
+.field label{display:flex;justify-content:space-between;font-size:13.5px;color:var(--muted);margin-bottom:2px}
+.field output{font-family:"IBM Plex Mono",monospace;color:var(--text)}
+input[type=range]{width:100%;accent-color:var(--accent)}
+select,button{font:inherit;color:var(--text);background:var(--surface);border:1px solid var(--border);border-radius:7px;padding:6px 10px}
+.btns{display:flex;gap:8px}
+.btns button{flex:1;cursor:pointer}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:500}
+.checks{display:flex;flex-wrap:wrap;gap:8px 14px;font-size:14px}
+.checks label{display:flex;align-items:center;gap:6px;cursor:pointer}
+.sec{margin-top:14px;padding-top:12px;border-top:1px solid var(--border)}
+table.res{width:100%;border-collapse:collapse;font-size:13.5px}
+table.res td{padding:5px 0;border-bottom:1px solid var(--border);vertical-align:top}
+table.res td:last-child{text-align:right;font-family:"IBM Plex Mono",monospace;font-variant-numeric:tabular-nums;white-space:nowrap}
+.keys{font-family:"IBM Plex Mono",monospace;font-size:12px;word-break:break-all;line-height:1.5;margin:2px 0 0}
+.verdict{font-weight:600}
+.verdict.ok{color:var(--ok)} .verdict.bad{color:var(--bad)}
+.tablewrap{max-height:340px;overflow:auto;border:1px solid var(--border);border-radius:8px}
+table.log{width:100%;border-collapse:collapse;font-size:12.5px;font-family:"IBM Plex Mono",monospace}
+table.log th{position:sticky;top:0;background:var(--surface);text-align:left;font-weight:500;color:var(--muted);padding:6px 8px;border-bottom:1px solid var(--border)}
+table.log td{padding:4px 8px;border-bottom:1px solid var(--border);white-space:nowrap}
+table.log tr.dim td{color:var(--muted);opacity:.7}
+.tag{font-family:"IBM Plex Sans",sans-serif;font-size:11.5px;padding:1px 6px;border-radius:4px;border:1px solid currentColor}
+.t-test{color:var(--plus)} .t-key{color:var(--ok)} .t-verw{color:var(--muted)} .t-bad{color:var(--bad)}
+.hint{font-size:12.5px;color:var(--muted);margin:8px 0 0}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>BB84: Quantenschlüsselverteilung</h1>
+<p class="sub">Alice sendet einzelne Photonen, deren Polarisation sie zufällig in einer von zwei Basen kodiert. Bob misst in zufälligen Basen. Danach vergleichen sie öffentlich nur die Basen, nicht die Bits. Ein Lauschangriff zeigt sich als erhöhte Fehlerquote.</p>
+
+<div class="card row1">
+  <canvas id="c1" class="fig"></canvas>
+  <p class="cap"><b>Figur 1: Quantenkanal.</b> Die Photonen zeigen ihre Polarisation. Gelb ist die Basis +, cyan die Basis ×. Ist Eve aktiv, misst sie jedes abgefangene Photon und sendet einen neuen Zustand weiter.</p>
+</div>
+
+<div class="row2">
+  <div class="card">
+    <canvas id="c2" class="fig"></canvas>
+    <p class="cap"><b>Figur 2: Polarisationszustände.</b> Die vier Zustände liegen auf dem Kreis. Die gestrichelten Achsen zeigen die Messbasen: + mit 0° und 90°, × mit 45° und 135°. Der weiße Pfeil ist der zuletzt gesendete Zustand.</p>
+  </div>
+
+  <aside class="card">
+    <h2>Steuerung</h2>
+    <div class="ctrl">
+      <div class="btns">
+        <button id="play" class="primary">Start</button>
+        <button id="fast">Schnell</button>
+        <button id="neu">Neu</button>
+      </div>
+      <div class="field"><label for="n">Anzahl Qubits <output id="vN"></output></label><input id="n" type="range" min="16" max="256" step="8" value="48"></div>
+      <div class="field"><label for="rate">Qubits pro Sekunde <output id="vR"></output></label><input id="rate" type="range" min="1" max="20" step="1" value="6"></div>
+      <div class="checks"><label><input id="eve" type="checkbox">Lauschangriff durch Eve</label></div>
+      <div class="field"><label for="evef">Anteil abgefangener Photonen <output id="vEf"></output></label><input id="evef" type="range" min="0" max="100" step="5" value="100"></div>
+      <div class="field"><label for="noise">Kanalrauschen <output id="vNo"></output></label><input id="noise" type="range" min="0" max="10" step="0.5" value="0"></div>
+      <div class="field"><label for="test">Testanteil zur Fehlerschätzung <output id="vTe"></output></label><input id="test" type="range" min="5" max="50" step="5" value="25"></div>
+      <div class="field"><label for="thr">Abbruchschwelle QBER <output id="vTh"></output></label><input id="thr" type="range" min="2" max="25" step="1" value="11"></div>
+      <p class="hint">Änderungen starten einen neuen Durchlauf.</p>
+    </div>
+
+    <div class="sec">
+      <h2>Auswertung</h2>
+      <table class="res">
+        <tr><td>Gesendet</td><td id="rSent">0</td></tr>
+        <tr><td>Gleiche Basen (Sifting)</td><td id="rSift">–</td></tr>
+        <tr><td>Testbits</td><td id="rTest">–</td></tr>
+        <tr><td>QBER im Test<small>Fehleranteil der Testbits</small></td><td id="rQt">–</td></tr>
+        <tr><td>QBER tatsächlich<small>nur Beobachter, nicht verfügbar für Alice und Bob</small></td><td id="rQr">–</td></tr>
+        <tr><td>Eve mit richtiger Basis</td><td id="rEve">–</td></tr>
+        <tr><td>Schlüsselbits</td><td id="rKey">–</td></tr>
+        <tr><td>Restfehler im Schlüssel</td><td id="rRes">–</td></tr>
+      </table>
+      <p class="verdict" id="verdict" style="margin:10px 0 0"></p>
+      <p class="keys" id="keysA"></p>
+      <p class="keys" id="keysB"></p>
+    </div>
+  </aside>
+</div>
+
+<div class="card" style="margin-top:14px">
+  <h2>Protokoll je Qubit</h2>
+  <div class="tablewrap">
+    <table class="log">
+      <thead><tr><th>Nr</th><th>Alice Bit</th><th>Alice Basis</th><th>Bob Basis</th><th>Bob Bit</th><th>Eve Basis</th><th>Basen gleich</th><th>Verwendung</th></tr></thead>
+      <tbody id="logBody"></tbody>
+    </table>
+  </div>
+  <p class="hint">Spalte „Basen gleich“ ist nur für den Beobachter sichtbar. Alice und Bob sehen sie erst beim öffentlichen Vergleich.</p>
+</div>
+
+<div class="card prose" style="margin-top:14px">
+  <h2>Ablauf des Protokolls</h2>
+  <p><b>1. Übertragung.</b> Alice wählt zufällig ein Bit und eine Basis, + (horizontal/vertikal) oder × (diagonal). Sie sendet das Photon entsprechend kodiert: 0 in + ist horizontal, 1 in + vertikal, 0 in × ist 45°, 1 in × ist 135°.</p>
+  <p><b>2. Messung.</b> Bob wählt unabhängig eine Basis und misst. Trifft er die Basis von Alice, erhält er ihr Bit sicher. Trifft er die andere Basis, ist das Ergebnis zufällig mit 50 %.</p>
+  <p><b>3. Sifting.</b> Alice und Bob vergleichen öffentlich die Basen, nicht die Bits. Behalten werden nur die Positionen mit gleicher Basis, etwa die Hälfte.</p>
+  <p><b>4. Fehlerschätzung.</b> Ein Teil der gesiebten Bits wird öffentlich verglichen und danach verworfen. Die Fehlerquote QBER aus dieser Probe entscheidet über den Abbruch.</p>
+  <p><b>5. Schlüssel.</b> Die übrigen Bits bilden den Schlüssel.</p>
+  <h2 style="margin-top:12px">Warum ein Lauschangriff auffällt</h2>
+  <p>Eve kann ein Photon nicht messen, ohne den Zustand zu verändern, wenn sie die Basis nicht kennt. Sie wählt ihre Basis zufällig. Trifft sie die Basis von Alice, bleibt alles unverändert. Trifft sie die andere Basis, erzeugt sie für Bob bei gleicher Basis zufällige Ergebnisse. Im gesiebten Schlüssel entsteht dadurch eine Fehlerquote von 25 %. Mit Kanalrauschen steigt die QBER zusätzlich.</p>
+  <div class="formula">QBER(Eve voll aktiv) = ½ · ½ = 25 %      Abbruch, wenn QBER &gt; ca. 11 %</div>
+  <p>Die Simulation implementiert Sifting, Fehlerschätzung und Schlüsselbildung. Fehlerkorrektur, etwa mit Cascade, und Privacy Amplification, also die Verdichtung des Schlüssels durch Hashing, sind nicht umgesetzt. Ohne Fehlerkorrektur kann ein Restfehler im Schlüssel verbleiben, den die Anzeige deshalb getrennt ausweist.</p>
+
+  <h2 style="margin-top:12px">Aufgaben</h2>
+  <p><b>1.</b> Lauschangriff aus, Rauschen 0 %: Prüfen Sie, dass Alice- und Bob-Schlüssel übereinstimmen und die QBER null ist.</p>
+  <p><b>2.</b> Lauschangriff an, Anteil 100 %: Die QBER im Test sollte nahe 25 % liegen, und der Schlüssel wird verworfen. Warum verteilt sich der Fehler nur auf gleiche Basen?</p>
+  <p><b>3.</b> Lauschangriff mit Anteil 20 %: Wie verändert sich die QBER? Bei welchem Anteil bleibt sie unter der Schwelle von 11 %?</p>
+  <p><b>4.</b> Kanalrauschen auf 5 % ohne Eve: Die Schlüssel werden akzeptiert, enthalten aber Fehler. Diskutieren Sie, warum Fehlerkorrektur nötig ist.</p>
+  <p><b>5.</b> Erwartete Schlüssellänge: Warum ist sie bei N Qubits etwa N/4, wenn der Testanteil 25 % beträgt?</p>
+</div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const DPR = window.devicePixelRatio || 1;
+const c1 = $('c1'), g1 = c1.getContext('2d'), c2 = $('c2'), g2 = c2.getContext('2d');
+const FL = 1.4;                       // Laufzeit eines Photons (Simulationssekunden)
+const COL = {'+': '#fbbf24', '×': '#22d3ee'};
+const EVE = '#f472b6', WHITE = '#f1f5f9';
+let P = {}, st = null, lastUi = 0, last = performance.now();
+
+// Winkel der Polarisation: Basis + (0°/90°), Basis × (45°/135°)
+const angleOf = (b, bit) => b === '+' ? (bit ? Math.PI/2 : 0) : (bit ? 3*Math.PI/4 : Math.PI/4);
+
+function readP(){
+  P = {
+    N: +$('n').value, rate: +$('rate').value, eve: $('eve').checked,
+    eveFrac: +$('evef').value/100, noise: +$('noise').value/100,
+    testFrac: +$('test').value/100, thr: +$('thr').value/100
+  };
+  $('vN').textContent = P.N;
+  $('vR').textContent = P.rate + ' /s';
+  $('vEf').textContent = Math.round(P.eveFrac*100) + ' %';
+  $('vNo').textContent = (P.noise*100).toFixed(1).replace('.', ',') + ' %';
+  $('vTe').textContent = Math.round(P.testFrac*100) + ' %';
+  $('vTh').textContent = Math.round(P.thr*100) + ' %';
+  $('evef').disabled = !P.eve;
+}
+
+function makeQubit(i){
+  const aBit = Math.random() < 0.5 ? 0 : 1, aB = Math.random() < 0.5 ? '+' : '×';
+  const bB = Math.random() < 0.5 ? '+' : '×';
+  let eB = null, eBit = null, sendBit = aBit, sendB = aB;
+  if (P.eve && Math.random() < P.eveFrac){
+    eB = Math.random() < 0.5 ? '+' : '×';
+    eBit = eB === aB ? aBit : (Math.random() < 0.5 ? 0 : 1);   // falsche Basis: zufälliges Ergebnis
+    sendBit = eBit; sendB = eB;                              // Eve sendet ihren Zustand weiter
+  }
+  let bRes = bB === sendB ? sendBit : (Math.random() < 0.5 ? 0 : 1);
+  if (Math.random() < P.noise) bRes = 1 - bRes;
+  return {i, aBit, aB, bB, eB, eBit, sendBit, sendB, bRes, role: null, err: false};
+}
+
+function newRun(){
+  readP();
+  st = {qs: [], flights: [], t: 0, acc: 0, running: false, phase: 'send', res: null, lastQ: null, bobBit: null, bobB: null, eveFlash: 0};
+  $('play').textContent = 'Start'; $('play').className = 'primary';
+}
+
+function sendOne(){
+  const q = makeQubit(st.qs.length);
+  st.qs.push(q); st.lastQ = q;
+  st.flights.push({q, t0: st.t, arrived: false, passedEve: false});
+  if (st.qs.length >= P.N){ st.phase = 'done'; st.running = false; finish(); }
+}
+
+function finish(){
+  const qs = st.qs;
+  const sifted = qs.filter(q => q.aB === q.bB);
+  const pool = sifted.slice();
+  for (let k = pool.length - 1; k > 0; k--){ const j = Math.floor(Math.random()*(k+1)); [pool[k], pool[j]] = [pool[j], pool[k]]; }
+  const nT = Math.round(sifted.length*P.testFrac);
+  const testSet = new Set(pool.slice(0, nT));
+  const mism = [...testSet].filter(q => q.bRes !== q.aBit).length;
+  const qberT = nT ? mism/nT : 0;
+  const errS = sifted.filter(q => q.bRes !== q.aBit).length;
+  const key = sifted.filter(q => !testSet.has(q)).sort((a,b) => a.i - b.i);
+  const keyA = key.map(q => q.aBit), keyB = key.map(q => q.bRes);
+  for (const q of qs){
+    q.err = q.bRes !== q.aBit;
+    q.role = q.aB !== q.bB ? 'verw' : (testSet.has(q) ? 'test' : 'key');
+  }
+  const eveInt = qs.filter(q => q.eB !== null).length;
+  const eveRight = qs.filter(q => q.eB !== null && q.eB === q.aB).length;
+  st.res = {
+    sifted: sifted.length, nT, qberT, qberTrue: sifted.length ? errS/sifted.length : 0,
+    accept: qberT <= P.thr, keyA, keyB, resid: keyA.filter((v,k) => v !== keyB[k]).length,
+    eveInt, eveRight, keyLen: key.length
+  };
+}
+
+// ---------- Figur 1: Kanal ----------
+function draw1(w, h){
+  const Ax = 0.1*w, Bx = 0.9*w, Ex = 0.5*w, y = h/2;
+  g1.setTransform(DPR,0,0,DPR,0,0);
+  g1.fillStyle = '#0a0f1c'; g1.fillRect(0, 0, w, h);
+
+  // Kanal
+  g1.strokeStyle = 'rgba(148,163,184,0.35)'; g1.setLineDash([5,6]); g1.lineWidth = 1.5;
+  g1.beginPath(); g1.moveTo(Ax, y); g1.lineTo(Bx, y); g1.stroke(); g1.setLineDash([]);
+
+  // Knoten
+  const node = (x, label, sub, col, dashed) => {
+    g1.beginPath(); g1.arc(x, y, Math.min(w,h)*0.14, 0, Math.PI*2);
+    g1.fillStyle = '#152030'; g1.fill();
+    g1.strokeStyle = col; g1.lineWidth = 2; if (dashed) g1.setLineDash([5,4]);
+    g1.stroke(); g1.setLineDash([]);
+    g1.fillStyle = WHITE; g1.font = '600 14px "IBM Plex Sans", sans-serif'; g1.textAlign = 'center'; g1.textBaseline = 'middle';
+    g1.fillText(label, x, y - 6);
+    g1.font = '12px "IBM Plex Mono", monospace'; g1.fillStyle = 'rgba(226,232,240,0.75)';
+    g1.fillText(sub, x, y + 12);
+  };
+  const lastA = st.lastQ ? `${st.lastQ.aB} ${st.lastQ.aBit}` : '–';
+  const lastB = st.bobB ? `${st.bobB} ${st.bobBit}` : '–';
+  node(Ax, 'Alice', 'zuletzt ' + lastA, '#94a3b8');
+  node(Bx, 'Bob', 'zuletzt ' + lastB, '#94a3b8');
+  if (P.eve) node(Ex, 'Eve', st.eveFlash > 0 ? 'misst' : 'lauscht', EVE, true);
+
+  // Photonen
+  for (const f of st.flights){
+    const p = Math.min(1, (st.t - f.t0)/FL);
+    if (p >= 1) continue;
+    const q = f.q;
+    let px, state;
+    if (P.eve){
+      if (p < 0.5){ px = Ax + (Ex - Ax)*(p/0.5); state = [q.aB, q.aBit]; }
+      else { px = Ex + (Bx - Ex)*((p-0.5)/0.5); state = q.eB !== null ? [q.sendB, q.sendBit] : [q.aB, q.aBit]; }
+    } else { px = Ax + (Bx - Ax)*p; state = [q.aB, q.aBit]; }
+    const a = angleOf(state[0], state[1]);
+    g1.fillStyle = COL[state[0]];
+    g1.beginPath(); g1.arc(px, y, 5, 0, Math.PI*2); g1.fill();
+    g1.strokeStyle = COL[state[0]]; g1.lineWidth = 2;
+    g1.beginPath(); g1.moveTo(px - 9*Math.cos(a), y + 9*Math.sin(a)); g1.lineTo(px + 9*Math.cos(a), y - 9*Math.sin(a)); g1.stroke();
+  }
+
+  g1.fillStyle = 'rgba(226,232,240,0.7)'; g1.font = '12px "IBM Plex Sans", sans-serif'; g1.textAlign = 'left'; g1.textBaseline = 'top';
+  g1.fillText(P.eve ? 'Lauschangriff aktiv' : 'kein Lauschangriff', 12, 10);
+}
+
+// ---------- Figur 2: Polarisationsebene ----------
+function draw2(w, h){
+  const cx = w/2, cy = h/2, R = Math.min(w,h)*0.33;
+  const P2 = a => [cx + R*Math.cos(a), cy - R*Math.sin(a)];
+  g2.setTransform(DPR,0,0,DPR,0,0);
+  g2.fillStyle = '#0a0f1c'; g2.fillRect(0, 0, w, h);
+
+  // Kreis
+  g2.strokeStyle = 'rgba(148,163,184,0.35)'; g2.lineWidth = 1;
+  g2.beginPath(); g2.arc(cx, cy, R, 0, Math.PI*2); g2.stroke();
+
+  // Messbasen
+  const axis = (a, col, dash, lw) => {
+    const [x1, y1] = P2(a), [x2, y2] = P2(a + Math.PI);
+    g2.strokeStyle = col; g2.lineWidth = lw; g2.setLineDash(dash);
+    g2.beginPath(); g2.moveTo(x1, y1); g2.lineTo(x2, y2); g2.stroke(); g2.setLineDash([]);
+  };
+  const bobB = st.bobB, eB = st.lastQ ? st.lastQ.eB : null;
+  for (const a of [0, Math.PI/2]) axis(a, COL['+'], [4,4], 1.2);
+  for (const a of [Math.PI/4, 3*Math.PI/4]) axis(a, COL['×'], [4,4], 1.2);
+  if (bobB){
+    const set = bobB === '+' ? [0, Math.PI/2] : [Math.PI/4, 3*Math.PI/4];
+    for (const a of set) axis(a, COL[bobB], [], 2.4);
+  }
+  if (P.eve && eB){
+    const set = eB === '+' ? [0, Math.PI/2] : [Math.PI/4, 3*Math.PI/4];
+    for (const a of set) axis(a, EVE, [1,3], 1.6);
+  }
+
+  // Vier Zustände
+  const states = [[0,'→ 0 (+)'], [Math.PI/2,'↑ 1 (+)'], [Math.PI/4,'↗ 0 (×)'], [3*Math.PI/4,'↖ 1 (×)']];
+  g2.font = '12px "IBM Plex Mono", monospace'; g2.textBaseline = 'middle';
+  for (const [a, t] of states){
+    const [x, y] = P2(a);
+    g2.fillStyle = WHITE; g2.beginPath(); g2.arc(x, y, 3.5, 0, Math.PI*2); g2.fill();
+    const lx = cx + (R + 22)*Math.cos(a), ly = cy - (R + 22)*Math.sin(a);
+    g2.fillStyle = 'rgba(226,232,240,0.85)';
+    g2.textAlign = Math.cos(a) > 0.2 ? 'left' : Math.cos(a) < -0.2 ? 'right' : 'center';
+    g2.fillText(t, lx, ly);
+  }
+
+  // zuletzt gesendeter Zustand
+  if (st.lastQ){
+    const q = st.lastQ, a = angleOf(q.sendB, q.sendBit);
+    const [x, y] = P2(a);
+    g2.strokeStyle = WHITE; g2.lineWidth = 2.4;
+    g2.beginPath(); g2.moveTo(cx, cy); g2.lineTo(x, y); g2.stroke();
+    g2.fillStyle = WHITE; g2.beginPath(); g2.arc(x, y, 5, 0, Math.PI*2); g2.fill();
+  }
+  g2.fillStyle = 'rgba(226,232,240,0.6)'; g2.textAlign = 'left'; g2.textBaseline = 'top'; g2.font = '11.5px "IBM Plex Sans", sans-serif';
+  g2.fillText('Gelb: Basis + · Cyan: Basis × · Rosa: Eve', 10, 10);
+}
+
+// ---------- Protokolltabelle ----------
+function logHTML(){
+  const rows = [];
+  const showBob = q => q.arrived;
+  for (const q of st.qs){
+    const done = st.phase === 'done';
+    const match = q.aB === q.bB ? '✓' : '–';
+    let use = '<span class="t-verw">…</span>';
+    if (done){
+      if (q.role === 'verw') use = '<span class="t-verw">verworfen</span>';
+      else if (q.role === 'test') use = `<span class="t-test">Test${q.err ? ' ✗' : ''}</span>`;
+      else use = `<span class="t-key">Schlüssel${q.err ? ' <span class="t-bad">✗</span>' : ''}</span>`;
+    }
+    const eStr = q.eB === null ? (P.eve ? '–' : '') : q.eB;
+    rows.push(`<tr class="${done && q.role === 'verw' ? 'dim' : ''}"><td>${q.i+1}</td><td>${q.aBit}</td><td>${q.aB}</td><td>${q.bB}</td><td>${q.bRes}</td><td>${eStr}</td><td>${match}</td><td>${use}</td></tr>`);
+  }
+  return rows.join('');
+}
+
+// ---------- Anzeige ----------
+function ui(){
+  const r = st.res, qs = st.qs.length;
+  if (st.phase === 'done' && $('play').textContent !== 'Start'){ $('play').textContent = 'Start'; $('play').className = 'primary'; }
+  $('rSent').textContent = `${qs} / ${P.N}`;
+  $('rSift').textContent = r ? `${r.sifted}` : '–';
+  $('rTest').textContent = r ? `${r.nT}` : '–';
+  $('rQt').textContent = r ? (r.qberT*100).toFixed(1).replace('.', ',') + ' %' : '–';
+  $('rQr').textContent = r ? (r.qberTrue*100).toFixed(1).replace('.', ',') + ' %' : '–';
+  $('rEve').textContent = r ? (P.eve ? `${r.eveRight} von ${r.eveInt}` : 'kein Lauscher') : '–';
+  $('rKey').textContent = r ? `${r.keyLen}` : '–';
+  $('rRes').textContent = r ? `${r.resid}` : '–';
+  const v = $('verdict');
+  if (r){
+    if (r.accept){
+      v.className = 'verdict ok';
+      v.textContent = r.resid === 0 ? 'Schlüssel akzeptiert, Alice und Bob haben denselben Schlüssel.' : `Schlüssel akzeptiert, enthält aber ${r.resid} Fehlerbit(s). Fehlerkorrektur wäre nötig.`;
+    } else {
+      v.className = 'verdict bad';
+      v.textContent = 'Abbruch: Die Fehlerquote liegt über der Schwelle. Ein Lauschangriff wird vermutet.';
+    }
+    $('keysA').textContent = 'Alice: ' + (r.keyA.join('').slice(0, 96) || '–') + (r.keyA.length > 96 ? ' …' : '');
+    $('keysB').textContent = 'Bob:   ' + (r.keyB.join('').slice(0, 96) || '–') + (r.keyB.length > 96 ? ' …' : '');
+  } else {
+    v.className = 'verdict'; v.textContent = '';
+    $('keysA').textContent = ''; $('keysB').textContent = '';
+  }
+  $('logBody').innerHTML = logHTML();
+}
+
+function frame(now){
+  const dt = Math.min(0.1, (now - last)/1000); last = now;
+  if (st.phase === 'send' && st.running){
+    st.t += dt;
+    st.acc += P.rate*dt;
+    while (st.acc >= 1 && st.phase === 'send'){ st.acc -= 1; sendOne(); }
+  } else if (st.flights.length){
+    st.t += dt;
+  }
+  // Ankünfte bei Bob
+  for (const f of st.flights){
+    if (!f.arrived && st.t - f.t0 >= FL){
+      f.arrived = true; f.q.arrived = true;
+      st.bobBit = f.q.bRes; st.bobB = f.q.bB;
+    }
+  }
+  st.flights = st.flights.filter(f => st.t - f.t0 < FL + 0.2);
+  const [w1, h1] = [c1.clientWidth, c1.clientHeight];
+  c1.width = Math.round(w1*DPR); c1.height = Math.round(h1*DPR);
+  draw1(w1, h1);
+  const [w2, h2] = [c2.clientWidth, c2.clientHeight];
+  c2.width = Math.round(w2*DPR); c2.height = Math.round(h2*DPR);
+  draw2(w2, h2);
+  if (now - lastUi > 150){ lastUi = now; ui(); }
+  requestAnimationFrame(frame);
+}
+
+// ---------- Bedienung ----------
+$('play').onclick = () => {
+  if (st.phase !== 'send') return;
+  st.running = !st.running;
+  $('play').textContent = st.running ? 'Pause' : 'Start';
+  $('play').className = st.running ? '' : 'primary';
+};
+$('fast').onclick = () => {
+  if (st.phase !== 'send') return;
+  while (st.phase === 'send') sendOne();
+  $('play').textContent = 'Start'; $('play').className = 'primary';
+};
+$('neu').onclick = newRun;
+for (const id of ['n','rate','evef','noise','test','thr']){
+  $(id).oninput = readP;
+  $(id).onchange = newRun;
+}
+$('eve').onchange = () => { readP(); newRun(); };
+
+newRun();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

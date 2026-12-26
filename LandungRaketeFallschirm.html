@@ -1,0 +1,449 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Landung einer Rakete – Simulation</title>
+<style>
+:root{--bg:#f3f1ec;--card:#ffffff;--ink:#1b1f2a;--muted:#626a78;--line:#dcd8cf;--accent:#b5472b;--warn:#a33a1f;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--bg:#12151b;--card:#1a1e26;--ink:#e9e6df;--muted:#9ea5b3;--line:#333a46;--accent:#e0785c;--warn:#ffab91;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;padding:18px;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+h1{font:600 1.5rem/1.2 Georgia,"Iowan Old Style",serif;margin:0 0 4px}
+h2{font:600 1.05rem Georgia,"Iowan Old Style",serif;margin:0 0 10px}
+h3{font-size:.85rem;margin:14px 0 0;color:var(--muted);font-weight:600}
+.sub{color:var(--muted);margin:0 0 16px;font-size:.92rem}
+.wrap{display:grid;grid-template-columns:minmax(0,1fr) 350px;gap:16px;max-width:1160px;margin:0 auto}
+@media (max-width:880px){.wrap{grid-template-columns:1fr}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px}
+canvas{width:100%;display:block;border-radius:8px}
+#scene{height:460px}
+canvas.ch{height:auto;background:#fbfaf7}
+@media (prefers-color-scheme:dark){canvas.ch{background:#14181f}}
+label{display:block;font-size:.8rem;color:var(--muted);margin:0 0 3px}
+input,select{width:100%;padding:6px 7px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);font:inherit}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:8px 10px;margin-top:8px}
+.btns{display:flex;gap:8px;align-items:flex-end;margin-top:12px;flex-wrap:wrap}
+.grow{margin-left:auto;min-width:130px}
+button{padding:8px 14px;border:1px solid var(--accent);border-radius:6px;background:var(--accent);color:#fff;font:inherit;cursor:pointer}
+button.sec{background:transparent;color:var(--ink);border-color:var(--line)}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+table{width:100%;border-collapse:collapse;font-size:.88rem}
+td,th{padding:4px 3px;border-bottom:1px solid var(--line);text-align:left}
+td.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+#dv{font-size:.85rem;color:var(--muted);margin-top:10px;line-height:1.55}
+.warn{color:var(--warn)}
+.hint{font-size:.82rem;color:var(--muted);margin-top:8px;line-height:1.5}
+ol#evl{margin:0;padding-left:20px;font-size:.86rem;max-height:200px;overflow:auto}
+ol#evl li{padding:2px 0}
+.note{font-size:.8rem;color:var(--muted);max-width:1160px;margin:16px auto 0;line-height:1.55}
+</style>
+</head>
+<body>
+<h1>Landung einer Rakete</h1>
+<p class="sub">Senkrechte Landung auf einem Himmelskörper mit Schubregelung oder Andocken an eine Raumstation im Orbit</p>
+
+<div class="wrap">
+  <div>
+    <div class="card">
+      <canvas id="scene" width="560" height="460" role="img" aria-label="Simulation der Landung oder des Andockens"></canvas>
+      <div class="btns">
+        <button id="btnPause" class="sec">Pause</button>
+        <button id="btnReset">Neu starten</button>
+        <div class="grow">
+          <label for="speed">Zeitraffer</label>
+          <select id="speed">
+            <option value="1">1×</option>
+            <option value="5">5×</option>
+            <option value="10" selected>10×</option>
+            <option value="30">30×</option>
+          </select>
+        </div>
+      </div>
+      <div class="hint" id="legend"></div>
+    </div>
+    <div class="card" style="margin-top:12px"><h2 id="chT">Höhe über Grund [m]</h2><canvas id="ch" class="ch" width="560" height="150"></canvas></div>
+  </div>
+
+  <div>
+    <div class="card" id="params">
+      <label for="szen">Realistisches Szenario</label>
+      <select id="szen" style="margin-bottom:8px">
+        <option value="apollo">Apollo: Mondlandefähre</option>
+        <option value="mars">Mars-Landefahrzeug (Sky-Crane-artig)</option>
+        <option value="falcon">Erststufen-Landung (Falcon-artig)</option>
+        <option value="iss">Dragon-artiges Andocken an die ISS</option>
+        <option value="frei">Frei (manuell)</option>
+      </select>
+      <label for="mode">Modus</label>
+      <select id="mode">
+        <option value="planet">Landung auf einem Himmelskörper</option>
+        <option value="station">Andocken an eine Raumstation</option>
+      </select>
+
+      <div id="pp">
+        <h3>Himmelskörper</h3>
+        <div class="row">
+          <div style="grid-column:1/3"><label for="preset">Voreinstellung</label>
+            <select id="preset"><option value="mond">Mond</option><option value="mars">Mars</option><option value="erde">Erde</option></select></div>
+          <div><label for="pR">Radius R [km]</label><input id="pR" type="number" step="any"></div>
+          <div><label for="pM">Masse M [10²⁴ kg]</label><input id="pM" type="number" step="any"></div>
+          <div><label for="prho">Dichte am Boden ρ₀ [kg/m³]</label><input id="prho" type="number" step="any"></div>
+          <div><label for="pH">Skalenhöhe H [km]</label><input id="pH" type="number" step="any"></div>
+          <div><label for="pCd">Widerstandsbeiwert c_W</label><input id="pCd" type="number" step="0.05"></div>
+          <div><label for="pA">Querschnitt A [m²]</label><input id="pA" type="number" step="0.5"></div>
+        </div>
+        <h3>Startzustand</h3>
+        <div class="row">
+          <div><label for="h0">Höhe h₀ [m]</label><input id="h0" type="number"></div>
+          <div><label for="vy0">Vertikalgeschw. [m/s]</label><input id="vy0" type="number"></div>
+          <div><label for="x0">Horizontalabstand [m]</label><input id="x0" type="number"></div>
+          <div><label for="vx0">Horizontalgeschw. [m/s]</label><input id="vx0" type="number"></div>
+        </div>
+        <h3>Fallschirm (optional)</h3>
+        <div class="row">
+          <div style="grid-column:1/3"><label><input id="chute" type="checkbox" style="width:auto"> Fallschirm-Landung mit Hitzeschild</label></div>
+          <div><label for="hp">Fallschirm auslösen bei h [m]</label><input id="hp" type="number"></div>
+          <div><label for="hab">Abwurf, Triebwerke zünden bei h [m]</label><input id="hab" type="number"></div>
+          <div><label for="As">Hitzeschild-Fläche A_s [m²]</label><input id="As" type="number" step="0.5"></div>
+          <div><label for="Cds">Hitzeschild c_W [–]</label><input id="Cds" type="number" step="0.05"></div>
+          <div><label for="Ap">Fallschirm-Fläche A_p [m²]</label><input id="Ap" type="number" step="1"></div>
+          <div><label for="Cdp">Fallschirm c_W [–]</label><input id="Cdp" type="number" step="0.05"></div>
+        </div>
+        <h3>Schubregelung</h3>
+        <div class="row">
+          <div><label for="ctrl">Modus</label>
+            <select id="ctrl"><option value="auto">automatisch (Bremsprofil)</option><option value="konst">konstanter Schub</option></select></div>
+          <div><label for="thrConst">Konstantschub [%]</label><input id="thrConst" type="number" min="0" max="100"></div>
+          <div><label for="vt">Zielgeschw. Aufsetzen [m/s]</label><input id="vt" type="number" step="0.1"></div>
+          <div><label for="ab">Bremsbeschleunigung [m/s²]</label><input id="ab" type="number" step="0.1"></div>
+          <div><label for="kv">Verstärkung Vertikal [1/s]</label><input id="kv" type="number" step="0.05"></div>
+          <div><label for="thrMin">Mindestschub [%]</label><input id="thrMin" type="number" min="0" max="100"></div>
+          <div><label for="kx">Lage: Verstärkung x [1/s²]</label><input id="kx" type="number" step="0.0001"></div>
+          <div><label for="kvx">Lage: Verstärkung vx [1/s]</label><input id="kvx" type="number" step="0.01"></div>
+          <div style="grid-column:1/3"><label for="vmax">Max. Landegeschw. vertikal [m/s]</label><input id="vmax" type="number" step="0.5"></div>
+        </div>
+      </div>
+
+      <div id="sp" style="display:none">
+        <h3>Raumstation und Bahn</h3>
+        <div class="row">
+          <div><label for="sh">Stationshöhe [km]</label><input id="sh" type="number"></div>
+          <div><label for="sx0">Start radial x₀ [m]</label><input id="sx0" type="number"></div>
+          <div><label for="sy0">Start Bahnrichtung y₀ [m]</label><input id="sy0" type="number"></div>
+          <div><label for="svx0">Start vx₀ [m/s]</label><input id="svx0" type="number" step="0.01"></div>
+          <div><label for="svy0">Start vy₀ [m/s]</label><input id="svy0" type="number" step="0.01"></div>
+        </div>
+        <h3>Regelung und Triebwerke</h3>
+        <div class="row">
+          <div><label for="wb">Regelbandbreite ω [1/s]</label><input id="wb" type="number" step="0.001"></div>
+          <div><label for="zeta">Dämpfung ζ [–]</label><input id="zeta" type="number" step="0.05"></div>
+          <div><label for="Frcs">Triebwerksschub [N]</label><input id="Frcs" type="number"></div>
+          <div><label for="tol">Andocktoleranz [m]</label><input id="tol" type="number" step="0.1"></div>
+          <div style="grid-column:1/3"><label for="vtol">Max. Andockgeschw. [m/s]</label><input id="vtol" type="number" step="0.01"></div>
+        </div>
+      </div>
+
+      <h3>Rakete (gemeinsam)</h3>
+      <div class="row">
+        <div><label for="dry">Trockenmasse [t]</label><input id="dry" type="number" step="0.5"></div>
+        <div><label for="prop">Treibstoff [t]</label><input id="prop" type="number" step="0.5"></div>
+        <div><label for="Fmax">Maximalschub [kN]</label><input id="Fmax" type="number" step="1"></div>
+        <div><label for="Isp">Spezifischer Impuls Isp [s]</label><input id="Isp" type="number" step="5"></div>
+      </div>
+      <div id="dv"></div>
+    </div>
+
+    <div class="card" style="margin-top:12px"><h2>Zustand</h2><table id="ro"></table></div>
+    <div class="card" style="margin-top:12px"><h2>Ereignisse</h2><ol id="evl"></ol></div>
+  </div>
+</div>
+
+<p class="note">
+Landung: ebene Bewegung über einem Himmelskörper mit Radius R und Masse M. Schwerkraft g(h) = G·M/(R+h)² mit G = 6,674 · 10⁻¹¹ m³/(kg·s²). Luftwiderstand F = ½ ρ(h) v² c_W A mit ρ(h) = ρ₀ · e^(−h/H). Schubregelung: Der Sollverlauf der Sinkgeschwindigkeit v_soll = −√(v_Ziel² + 2 a_B h) ergibt den Bremspunkt. Die erforderliche Schubbeschleunigung ist a_V = g + a_B − k_v (v − v_soll), der Schub F = m · |a| / ... wird auf den Maximalschub begrenzt, unter Mindestschub bleibt der Motor aus. Die Schubrichtung dient der horizontalen Regelung a_H = −(k_x x + k_vx v_x), θ = arctan(a_H / a_V). Treibstoffverbrauch ṁ = F / (Isp · g₀).<br>
+Andocken: Hill-Gleichungen im mitbewegten Bezugssystem der Station (x radial, y in Bahnrichtung) mit mittlerer Bewegung n = √(μ/a³), μ = 3,986 · 10¹⁴ m³/s²: ẍ = a_x + 2n ẏ + 3n² x, ÿ = a_y − 2n ẋ. Regelung a = −ω² r − 2ζω v, begrenzt auf den Triebwerksschub F/m. Δv = ∫|a| dt.<br>
+Die Szenarien verwenden grob gerundete Werte aus öffentlich bekannten Angaben (Apollo-Abstiegstriebwerk 45 kN, Mars-Landefahrzeug um 2,5 t, Erststufe um 25 t, Crew-Dragon-Triebwerke um 90 N), die Startzustände sind vereinfacht. Vereinfachungen: konstante Schwerkraft über die Landebahn, ebene Bewegung, keine Oberflächentopographie, kein Auftrieb, kein Wind, Triebwerk ohne Anlaufzeit.
+</p>
+
+<script>
+const G=6.674e-11, G0=9.80665, MUE=3.986004e14, RE=6.371e6, DTP=0.02, DTS=0.5;
+const PRE={mond:[1737.4,0.0735,0,10],mars:[3389.5,0.642,0.02,11.1],erde:[6371,5.972,1.225,8.5]};
+const DEFAULTS={pR:1737.4,pM:0.0735,prho:0,pH:10,pCd:0.8,pA:4,h0:1500,vy0:-40,x0:100,vx0:3,ctrl:'auto',thrConst:60,
+  vt:1.5,ab:1.5,kv:0.5,thrMin:40,kx:0.0005,kvx:0.1,vmax:3,
+  sh:420,sx0:0,sy0:-2000,svx0:0,svy0:0,wb:0.01,zeta:0.8,Frcs:800,tol:1,vtol:0.1,
+  dry:3,prop:6,Fmax:40,Isp:300,hp:4000,hab:1200,As:15.9,Cds:1.5,Ap:363,Cdp:0.6};
+const $=id=>document.getElementById(id), val=id=>+$(id).value;
+const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
+const fmt=(x,d=1)=>isFinite(x)?x.toLocaleString('de-DE',{minimumFractionDigits:d,maximumFractionDigits:d}):'–';
+const ctx=$('scene').getContext('2d'), CW=560, CH=460, cc=$('ch').getContext('2d');
+let P, S, paused=false, lastWall=performance.now(), frameN=0;
+
+// Voreinstellungen und Standardwerte
+for(const k in DEFAULTS) $(k).value=DEFAULTS[k];
+$('preset').value='mond';
+function applyPreset(){
+  const [R,M,rho,H]=PRE[$('preset').value];
+  $('pR').value=R; $('pM').value=M; $('prho').value=rho; $('pH').value=H;
+}
+applyPreset();
+
+function readP(){
+  return {mode:$('mode').value, R:val('pR')*1e3, Mk:val('pM')*1e24, rho0:val('prho'), H:val('pH')*1e3,
+    Cd:val('pCd'), A:val('pA'), h0:val('h0'), vy0:val('vy0'), x0:val('x0'), vx0:val('vx0'),
+    ctrl:$('ctrl').value, thrConst:val('thrConst')/100, thrMin:val('thrMin')/100,
+    vt:val('vt'), ab:val('ab'), kv:val('kv'), kx:val('kx'), kvx:val('kvx'), vmax:val('vmax'),
+    sh:val('sh')*1e3, sx0:val('sx0'), sy0:val('sy0'), svx0:val('svx0'), svy0:val('svy0'),
+    wb:val('wb'), zeta:val('zeta'), Frcs:val('Frcs'), tol:val('tol'), vtol:val('vtol'),
+    dry:val('dry')*1e3, prop:val('prop')*1e3, Fmax:val('Fmax')*1e3, Isp:val('Isp'),
+    chute:$('chute').checked, hp:val('hp'), hab:val('hab'), As:val('As'), Cds:val('Cds'), Ap:val('Ap'), Cdp:val('Cdp')};
+}
+const SCEN={
+  apollo:{chute:false,mode:'planet',body:'mond',dry:6.9,prop:8.2,Fmax:45,Isp:311,thrMin:10,h0:1500,vy0:-30,x0:150,vx0:4,vt:1,ab:1,kv:0.5,kx:0.0005,kvx:0.1,vmax:3,pCd:0.8,pA:6,ctrl:'auto'},
+  mars:{chute:true,mode:'planet',body:'mars',dry:1.5,prop:1,Fmax:25,Isp:240,thrMin:20,h0:6000,vy0:-250,x0:0,vx0:0,vt:0.75,ab:2.5,kv:0.8,kx:0.0005,kvx:0.1,vmax:1.5,pCd:0.8,pA:6,ctrl:'auto',hp:4000,hab:1200,As:15.9,Cds:1.5,Ap:363,Cdp:0.6},
+  falcon:{chute:false,mode:'planet',body:'erde',dry:22,prop:4,Fmax:900,Isp:282,thrMin:40,h0:2000,vy0:-80,x0:50,vx0:5,vt:2,ab:10,kv:1.5,kx:0.0005,kvx:0.1,vmax:4,pCd:0.8,pA:10.5,ctrl:'auto'},
+  iss:{mode:'station',dry:6,prop:2,Isp:230,sh:420,sx0:0,sy0:-1000,svx0:0,svy0:0,wb:0.01,zeta:0.8,Frcs:90,tol:1,vtol:0.1}
+};
+function applyScen(){
+  const k=$('szen').value; if(k==='frei') return;
+  const c=SCEN[k];
+  for(const f in c){
+    if(f==='mode') $('mode').value=c.mode;
+    else if(f==='body'){ $('preset').value=c.body; applyPreset(); }
+    else if(f==='ctrl') $('ctrl').value=c.ctrl;
+    else if(f==='chute') $('chute').checked=c.chute;
+    else $(f).value=c[f];
+  }
+}
+const log=l=>S.ev.push([S.t,l]);
+
+function reset(){
+  P=readP();
+  const m=P.dry+P.prop;
+  const planet=P.mode==='planet';
+  document.getElementById('pp').style.display=planet?'block':'none';
+  document.getElementById('sp').style.display=planet?'none':'block';
+  $('legend').textContent=planet
+    ? 'Seitenansicht: Landeplatz am Boden, die Schwerkraft wirkt nach unten. Die Rakete schwenkt ihren Schub zur Horizontalregelung.'
+    : 'Draufsicht im mitbewegten Bezugssystem der Station: oben radial (weg von der Erde), rechts in Bahnrichtung. Ziel ist der Andockport in der Mitte.';
+  $('chT').textContent=planet?'Höhe über Grund [m]':'Abstand zum Andockport [m]';
+  const n=Math.sqrt(MUE/Math.pow(RE+P.sh,3));
+  S = planet
+    ? {x:P.x0,y:P.h0,vx:P.vx0,vy:P.vy0,fuel:P.prop,m,thr:0,th:0,F:0,g:0,t:0,run:true,status:'Im Flug',
+       view:P.h0*1.4+30,trail:[],hist:[],ev:[],last:-1,dt:DTP,phase:P.chute?'hitz':'antrieb'}
+    : {x:P.sx0,y:P.sy0,vx:P.svx0,vy:P.svy0,fuel:P.prop,m,thr:0,dv:0,n,t:0,run:true,status:'Anflug',
+       view:Math.max(60,Math.hypot(P.sx0,P.sy0)*1.4),trail:[],hist:[],ev:[],last:-1,dt:DTS};
+  S.acc=0;
+  log(planet?'Start im Sinkflug':'Anflug gestartet');
+  record();
+  budget(planet,m);
+}
+
+function budget(planet,m){
+  const dvT=P.Isp*G0*Math.log((P.dry+P.prop)/P.dry);
+  let t=`Δv-Vorrat (Tsiolkovsky): <b>${fmt(dvT,0)} m/s</b><br>`;
+  if(planet){
+    const gs=G*P.Mk/(P.R*P.R);
+    t+=`Schub/Gewicht am Boden: <b>${fmt(P.Fmax/(m*gs),2)}</b>`+(P.Fmax/(m*gs)<1?` <span class="warn">– Rakete hebt nicht ab</span>`:'')+`<br>Schwerebeschleunigung: ${fmt(gs,2)} m/s²`;
+  }else{
+    t+=`Umlaufbahn: Umlaufzeit ${fmt(2*Math.PI/S.n/60,1)} min, Mittlere Bewegung n = ${fmt(S.n*1e4,2)}·10⁻⁴ 1/s`;
+  }
+  $('dv').innerHTML=t;
+}
+
+function record(){
+  const pl=P.mode==='planet';
+  S.trail.push([S.x,S.y]);
+  S.hist.push([S.t, pl?S.y:Math.hypot(S.x,S.y)]);
+  S.last=S.t;
+}
+
+// Landung auf dem Himmelskörper
+function stepPlanet(dt){
+  const p=P, s=S;
+  const g=G*p.Mk/((p.R+s.y)**2), rho=p.rho0*Math.exp(-s.y/p.H);
+  if(p.chute){
+    if(s.phase==='hitz'&&s.y<=p.hp){ s.phase='schirm'; log('Fallschirm ausgelöst, Hitzeschild abgeworfen'); }
+    if(s.phase==='schirm'&&s.y<=p.hab){ s.phase='antrieb'; log('Fallschirm abgeworfen, Triebwerke gezündet'); }
+  }
+  let thr=0, th=0;
+  if(s.fuel>0&&s.phase==='antrieb'){
+    if(p.ctrl==='auto'){
+      const vdes=-Math.sqrt(p.vt*p.vt+2*p.ab*Math.max(0,s.y));
+      const aV=g+p.ab-p.kv*(s.vy-vdes);
+      const aH=-(p.kx*s.x+p.kvx*s.vx);
+      const need=Math.hypot(aH,aV)*s.m/p.Fmax;
+      thr=aV<=0?0:clamp(need,p.thrMin,1);
+      th=aV>0?clamp(Math.atan2(aH,aV),-1,1):0;
+    }else{ thr=p.thrConst; th=0; }
+  }
+  const F=thr*p.Fmax;
+  if(F>0){ s.fuel=Math.max(0,s.fuel-F/(p.Isp*G0)*dt); if(s.fuel<=0) log('Treibstoff erschöpft'); }
+  s.m=p.dry+s.fuel;
+  const v=Math.hypot(s.vx,s.vy);
+  const Cx=s.phase==='hitz'?p.Cds*p.As:s.phase==='schirm'?p.Cdp*p.Ap:p.Cd*p.A;
+  const Dm=0.5*rho*v*Cx/s.m;
+  const ax=F*Math.sin(th)/s.m-Dm*s.vx, ay=F*Math.cos(th)/s.m-g-Dm*s.vy;
+  s.vx+=ax*dt; s.vy+=ay*dt; s.x+=s.vx*dt; s.y+=s.vy*dt;
+  s.thr=thr; s.th=th; s.g=g; s.F=F;
+  if(s.y<=0){
+    s.y=0; s.run=false;
+    const ok=-s.vy<=p.vmax && Math.abs(s.vx)<=1;
+    s.status=ok?'Sanfte Landung':'Aufprall';
+    log(`Aufsetzen: vy = ${fmt(s.vy)} m/s, vx = ${fmt(s.vx)} m/s`);
+    log(ok?'Landung erfolgreich':'Landung fehlgeschlagen');
+  }
+  if(s.t>900&&s.run){ s.run=false; s.status='Zeit abgelaufen'; log('Zeit abgelaufen'); }
+}
+
+// Andocken an die Raumstation (Hill-Gleichungen)
+function stepStation(dt){
+  const p=P, s=S, n=s.n, wb=p.wb, kp=wb*wb, kd=2*p.zeta*wb;
+  let ax=-kp*s.x-kd*s.vx, ay=-kp*s.y-kd*s.vy;
+  const amax=s.fuel>0?p.Frcs/s.m:0;
+  const a=Math.hypot(ax,ay);
+  if(a>amax){ const f=a>0?amax/a:0; ax*=f; ay*=f; }
+  const aa=Math.hypot(ax,ay);
+  if(aa>0 && s.fuel>0){ s.fuel=Math.max(0,s.fuel-aa*s.m/(p.Isp*G0)*dt); }
+  s.m=p.dry+s.fuel; s.dv+=aa*dt; s.thr=aa*s.m;
+  const axt=ax+2*n*s.vy+3*n*n*s.x, ayt=ay-2*n*s.vx;
+  s.vx+=axt*dt; s.vy+=ayt*dt; s.x+=s.vx*dt; s.y+=s.vy*dt;
+  const d=Math.hypot(s.x,s.y), v=Math.hypot(s.vx,s.vy);
+  if(d<p.tol){
+    s.run=false;
+    if(v<=p.vtol){ s.status='Angedockt'; log(`Angedockt mit ${fmt(v,2)} m/s`); }
+    else { s.status='Kollision'; log(`Kollision mit ${fmt(v,2)} m/s`); }
+  }
+  if(s.t>2400&&s.run){ s.run=false; s.status='Zeit abgelaufen'; log('Zeit abgelaufen'); }
+  if(s.fuel<=0 && !s.warned){ s.warned=1; log('Treibstoff erschöpft'); }
+}
+
+function advance(wall){
+  if(!S.run||paused) return;
+  S.acc+=wall*(+$('speed').value);
+  let k=0;
+  while(S.acc>=S.dt && k<400 && S.run){
+    if(P.mode==='planet') stepPlanet(S.dt); else stepStation(S.dt);
+    S.t+=S.dt; S.acc-=S.dt; k++;
+    if(S.t-S.last>=0.5) record();
+  }
+  if(k>=400) S.acc=0;
+  if(!S.run) record();
+}
+
+// Darstellung: Seitenansicht
+function drawPlanet(){
+  const W=CW, H=CH, gy=H*0.9;
+  S.view+=(Math.max(40,S.y*1.4+30)-S.view)*0.04;
+  const k=H*0.75/S.view;
+  const sx=x=>W/2+(x-S.x)*k, sy=h=>gy-h*k;
+  const g=ctx.createLinearGradient(0,0,0,gy);
+  if(P.rho0>0.01){ g.addColorStop(0,'#2a4a72'); g.addColorStop(1,'#9fbfdc'); }
+  else { g.addColorStop(0,'#03040b'); g.addColorStop(1,'#15192a'); }
+  ctx.fillStyle=g; ctx.fillRect(0,0,W,H);
+  ctx.fillStyle=P.rho0>0.01?'#6b5e4c':'#5b554e'; ctx.fillRect(0,gy,W,H-gy);
+  const raw=S.view/5, mag=10**Math.floor(Math.log10(raw)), stp=[1,2,5,10].find(q=>q*mag>=raw)*mag;
+  ctx.font='11px system-ui,sans-serif'; ctx.fillStyle='#e2e8f0'; ctx.strokeStyle='rgba(220,228,240,.35)';
+  for(let h=0;h<=S.y+S.view;h+=stp){
+    const yy=sy(h); if(yy<0) break;
+    ctx.beginPath(); ctx.moveTo(0,yy); ctx.lineTo(44,yy); ctx.stroke();
+    ctx.fillText(fmt(h,0)+' m',4,yy-3);
+  }
+  ctx.fillStyle='#e0e4ea'; ctx.fillRect(sx(0)-30,gy-3,60,3);
+  ctx.strokeStyle='rgba(255,209,102,.85)'; ctx.lineWidth=1.5; ctx.beginPath();
+  S.trail.forEach((p,i)=>{const X=sx(p[0]),Y=sy(p[1]); i?ctx.lineTo(X,Y):ctx.moveTo(X,Y);}); ctx.stroke();
+  if(S.phase==='schirm'){
+    const cxp=sx(S.x), cyp=sy(S.y)-70, bx=sx(S.x), by=sy(S.y)-42;
+    ctx.strokeStyle='rgba(235,240,245,.6)'; ctx.lineWidth=1; ctx.beginPath();
+    ctx.moveTo(cxp-26,cyp); ctx.lineTo(bx,by); ctx.moveTo(cxp+26,cyp); ctx.lineTo(bx,by); ctx.stroke();
+    ctx.fillStyle='rgba(235,240,245,.92)'; ctx.beginPath(); ctx.arc(cxp,cyp,26,Math.PI,0); ctx.fill();
+  }
+  ctx.save(); ctx.translate(sx(S.x),sy(S.y)); ctx.rotate(S.th);
+  if(S.thr>0){ const L=8+46*S.thr; ctx.fillStyle='rgba(255,170,60,.9)'; ctx.beginPath(); ctx.moveTo(-4,0); ctx.lineTo(4,0); ctx.lineTo(0,L); ctx.fill(); }
+  ctx.fillStyle='#e9edf3'; ctx.fillRect(-5,-38,10,36);
+  ctx.fillStyle='#e76f51'; ctx.beginPath(); ctx.moveTo(-5,-38); ctx.lineTo(0,-50); ctx.lineTo(5,-38); ctx.fill();
+  ctx.restore();
+}
+
+// Darstellung: Draufsicht Raumstation
+function drawStation(){
+  const W=CW, H=CH, cx=W/2, cy=H/2;
+  const d=Math.max(Math.abs(S.x),Math.abs(S.y));
+  S.view+=(Math.max(30,d*1.3+15)-S.view)*0.05;
+  const k=Math.min(W,H)*0.42/S.view;
+  const sx=y=>cx+y*k, sy=x=>cy-x*k;
+  ctx.fillStyle='#04060d'; ctx.fillRect(0,0,W,H);
+  ctx.strokeStyle='rgba(120,140,170,.35)'; ctx.beginPath(); ctx.moveTo(0,cy); ctx.lineTo(W,cy); ctx.moveTo(cx,0); ctx.lineTo(cx,H); ctx.stroke();
+  ctx.fillStyle='#9aa7bd'; ctx.font='11px system-ui,sans-serif';
+  ctx.fillText('Bahnrichtung →',W-110,cy-6); ctx.fillText('radial ↑',cx+6,14);
+  ctx.strokeStyle='rgba(255,209,102,.8)'; ctx.lineWidth=1.2; ctx.beginPath();
+  S.trail.forEach((p,i)=>{const X=sx(p[1]),Y=sy(p[0]); i?ctx.lineTo(X,Y):ctx.moveTo(X,Y);}); ctx.stroke();
+  const pw=Math.max(24,80*k);
+  ctx.fillStyle='#3d6aa8'; ctx.fillRect(cx-pw-4,cy-3,pw,6); ctx.fillRect(cx+4,cy-3,pw,6);
+  ctx.fillStyle='#c9d3e0'; ctx.fillRect(cx-6,cy-6,12,12);
+  ctx.strokeStyle='#ffffff'; ctx.lineWidth=1; ctx.beginPath(); ctx.arc(cx,cy,3,0,Math.PI*2); ctx.stroke();
+  const X=sx(S.y), Y=sy(S.x);
+  ctx.fillStyle='#ffd166'; ctx.beginPath(); ctx.arc(X,Y,4,0,Math.PI*2); ctx.fill();
+  const vl=Math.hypot(S.vx,S.vy)||1, L=34;
+  ctx.strokeStyle='#ffd166'; ctx.beginPath(); ctx.moveTo(X,Y); ctx.lineTo(X+S.vy/vl*L,Y-S.vx/vl*L); ctx.stroke();
+}
+
+// Diagramm
+function plot(){
+  const W=cc.canvas.width, H=cc.canvas.height, pl=52, pb=22, pt=10, pr=10;
+  const cs=getComputedStyle(document.documentElement);
+  const line=cs.getPropertyValue('--line').trim(), muted=cs.getPropertyValue('--muted').trim();
+  cc.clearRect(0,0,W,H);
+  const h=S.hist; if(!h.length) return;
+  const xMax=Math.max(60,S.t*1.02);
+  let yMax=1; for(const p of h) yMax=Math.max(yMax,p[1]);
+  yMax*=1.08;
+  const X=t=>pl+(W-pl-pr)*t/xMax, Y=y=>H-pb-(H-pb-pt)*y/yMax;
+  cc.strokeStyle=line; cc.lineWidth=1; cc.beginPath(); cc.moveTo(pl,pt); cc.lineTo(pl,H-pb); cc.lineTo(W-pr,H-pb); cc.stroke();
+  cc.fillStyle=muted; cc.font='11px system-ui,sans-serif';
+  for(let i=0;i<=4;i++){ const yv=yMax*i/4; cc.fillText(fmt(yv,0),6,Y(yv)+4); }
+  cc.fillText(`${fmt(xMax,0)} s`,W-pr-40,H-6);
+  cc.strokeStyle='#b5472b'; cc.lineWidth=2.2; cc.beginPath();
+  h.forEach(([t,y],i)=>i?cc.lineTo(X(t),Y(y)):cc.moveTo(X(t),Y(y))); cc.stroke();
+}
+
+function readouts(){
+  const rows=[];
+  if(P.mode==='planet'){
+    rows.push(['Zeit t',fmt(S.t,1)+' s'],['Höhe h',fmt(S.y,1)+' m'],['Vertikalgeschw. vy',fmt(S.vy,2)+' m/s'],
+      ['Horizontalgeschw. vx',fmt(S.vx,2)+' m/s'],['Horizontalabstand x',fmt(S.x,1)+' m'],
+      ['Schub / Drosselung',fmt(S.F/1e3,1)+' kN · '+fmt(S.thr*100,0)+' %'],['Schubwinkel',fmt(S.th*180/Math.PI,1)+' °'],
+      ['Masse',fmt(S.m,0)+' kg'],['Treibstoff',fmt(S.fuel,0)+' kg'],['Phase',({hitz:'Hitzeschild',schirm:'Fallschirm',antrieb:'Triebwerke'})[S.phase]||'–'],['Status',S.status]);
+  }else{
+    rows.push(['Zeit t',fmt(S.t,1)+' s'],['Radial x',fmt(S.x,1)+' m'],['Bahnrichtung y',fmt(S.y,1)+' m'],
+      ['Abstand',fmt(Math.hypot(S.x,S.y),1)+' m'],['Relativgeschw.',fmt(Math.hypot(S.vx,S.vy),3)+' m/s'],
+      ['Schubkraft',fmt(S.thr,1)+' N'],['Δv verbraucht',fmt(S.dv,2)+' m/s'],
+      ['Treibstoff',fmt(S.fuel,0)+' kg'],['Status',S.status]);
+  }
+  $('ro').innerHTML=rows.map(([a,b])=>`<tr><td>${a}</td><td class="n">${b}</td></tr>`).join('');
+  $('evl').innerHTML=S.ev.map(([t,l])=>`<li>${fmt(t,1)} s – ${l}</li>`).join('');
+}
+
+function frame(now){
+  const wall=Math.min(0.1,(now-lastWall)/1000); lastWall=now;
+  advance(wall);
+  if(P.mode==='planet') drawPlanet(); else drawStation();
+  plot();
+  if(frameN++%6===0) readouts();
+  requestAnimationFrame(frame);
+}
+
+// Ereignisse der Oberfläche
+$('preset').addEventListener('change',()=>{applyPreset();reset();});
+$('szen').addEventListener('change',()=>{applyScen();reset();});
+$('mode').addEventListener('change',reset);
+document.querySelectorAll('#params input, #params select').forEach(el=>{
+  if(el.id!=='preset'&&el.id!=='mode') el.addEventListener('change',reset);
+});
+$('btnReset').addEventListener('click',()=>{reset();paused=false;$('btnPause').textContent='Pause';});
+$('btnPause').addEventListener('click',e=>{paused=!paused;e.target.textContent=paused?'Weiter':'Pause';});
+$('szen').value='apollo'; applyScen();
+reset();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

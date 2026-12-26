@@ -1,0 +1,452 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Navigationssimulation: GNSS, Odometrie, Infrarot und Ultraschall</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#eef1f4;--surface:#ffffff;--text:#16202e;--muted:#56627a;--border:#d5dce6;
+  --accent:#1d4ed8;--true:#15803d;--gnss:#c2410c;--odo:#7e22ce;--fused:#1d4ed8;
+  --wall:#243041;--bld:#c9d1dc;--ir:#dc2626;--us:#0e7490;--zone:#64748b;
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#0c131e;--surface:#152030;--text:#e4eaf3;--muted:#97a4bb;--border:#2a3a51;
+    --accent:#7aa7ff;--true:#4ade80;--gnss:#fb923c;--odo:#c084fc;--fused:#7aa7ff;
+    --wall:#d6deea;--bld:#33425a;--ir:#f87171;--us:#22d3ee;--zone:#7b8ba3;
+    color-scheme:dark;
+  }
+}
+*{box-sizing:border-box}
+body{margin:0;padding:20px;background:var(--bg);color:var(--text);font:15px/1.55 "IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif}
+h1{font-size:21px;font-weight:600;margin:0 0 4px;letter-spacing:-.01em}
+.sub{color:var(--muted);margin:0 0 18px;max-width:70ch}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:16px;max-width:1220px;margin:0 auto;align-items:start}
+@media (max-width:920px){.layout{grid-template-columns:1fr}}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:14px}
+canvas{width:100%;aspect-ratio:5/3;display:block;border-radius:6px}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px;color:var(--muted);margin-top:12px}
+.sw{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.prose{max-width:70ch}
+.prose p{margin:0 0 10px}
+h2{font-size:14px;font-weight:600;margin:0 0 10px}
+.ctrl{display:grid;gap:12px}
+.field label{display:flex;justify-content:space-between;font-size:13.5px;color:var(--muted);margin-bottom:2px}
+.field output{font-family:"IBM Plex Mono",monospace;color:var(--text)}
+input[type=range]{width:100%;accent-color:var(--accent)}
+select,button{font:inherit;color:var(--text);background:var(--surface);border:1px solid var(--border);border-radius:7px;padding:6px 10px}
+select{width:100%}
+.btns{display:flex;gap:8px}
+.btns button{flex:1;cursor:pointer}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:500}
+.checks{display:flex;flex-wrap:wrap;gap:8px 14px;font-size:14px}
+.checks label{display:flex;align-items:center;gap:6px;cursor:pointer}
+table{width:100%;border-collapse:collapse;font-size:13.5px}
+td{padding:5px 0;border-bottom:1px solid var(--border);vertical-align:top}
+td:last-child{text-align:right;font-family:"IBM Plex Mono",monospace;font-variant-numeric:tabular-nums;white-space:nowrap}
+td small{display:block;font-family:"IBM Plex Sans",sans-serif;color:var(--muted);font-size:12px}
+.ok{color:var(--true)} .bad{color:var(--ir)} .warn{color:var(--gnss)}
+.log{font-family:"IBM Plex Mono",monospace;font-size:12px;color:var(--muted);height:130px;overflow:auto;line-height:1.5}
+.log div{padding:1px 0}
+.sec{margin-top:16px;padding-top:14px;border-top:1px solid var(--border)}
+</style>
+</head>
+<body>
+
+<h1>Navigationssimulation: GNSS, Odometrie, Infrarot und Ultraschall</h1>
+<p class="sub">Ein Fahrzeug fährt eine Schleife durch eine Straßenszene. Koordinaten sind lokale Meter. Drei Schätzungen laufen parallel; die blaue Fusion aus allen Sensoren ist die eigentliche Navigationslösung.</p>
+
+<div class="layout">
+  <div>
+    <div class="card">
+      <canvas id="c"></canvas>
+      <div class="legend">
+        <span><i class="sw" style="background:var(--true)"></i>Wahre Position</span>
+        <span><i class="sw" style="background:var(--gnss)"></i>GNSS-Rohfixes</span>
+        <span><i class="sw" style="background:var(--odo)"></i>Nur Odometrie</span>
+        <span><i class="sw" style="background:var(--fused)"></i>Fusion (EKF) mit Unsicherheitsellipse</span>
+        <span><i class="sw" style="background:var(--ir)"></i>IR-Strahl</span>
+        <span><i class="sw" style="background:var(--us)"></i>Ultraschall-Keule</span>
+        <span><i class="sw" style="background:var(--zone);opacity:.4"></i>Tunnel: kein GNSS</span>
+      </div>
+    </div>
+
+    <div class="card" style="margin-top:16px">
+      <h2>Wie die Sensoren zusammenarbeiten</h2>
+      <div class="prose">
+        <p>Die Odometrie aus Radgeschwindigkeit und Gyroskop misst Bewegung sehr genau kurzfristig, summiert aber Fehler: Skalenfehler und Gyro-Bias wachsen mit der Fahrstrecke. GNSS liefert eine absolute Position, ist aber verrauscht und fällt im Tunnel aus. IR- und Ultraschallsensoren messen Abstände zu bekannten Wänden der Karte und liefern damit Information über Querposition und Heading.</p>
+        <p>Das erweiterte Kalman-Filter (EKF) kombiniert alles. Es sagt die Pose mit der Odometrie voraus und korrigiert sie mit jeder Messung, gewichtet nach Unsicherheit (Kovarianz P). Bei einem Abstandssensor vergleicht es die gemessene Distanz mit der Distanz, die die Karte von der geschätzten Pose aus erwartet. Weicht eine Messung zu stark ab (Gating bei 3σ), wird sie verworfen. Die Unsicherheitsellipse wächst im Tunnel und schrumpft bei jeder brauchbaren Korrektur.</p>
+      </div>
+    </div>
+  </div>
+
+  <aside class="card">
+    <h2>Steuerung</h2>
+    <div class="ctrl">
+      <div class="btns">
+        <button id="run" class="primary">Start</button>
+        <button id="reset">Neustart</button>
+      </div>
+      <div class="field"><label for="spd">Fahrgeschwindigkeit <output id="vSpd"></output></label><input id="spd" type="range" min="0.5" max="3" step="0.1" value="2"></div>
+      <div class="field"><label for="tempo">Simulationstempo</label>
+        <select id="tempo"><option value="1">1×</option><option value="2">2×</option><option value="4">4×</option></select></div>
+      <div class="field"><label for="gsig">GNSS-Rauschen σ <output id="vG"></output></label><input id="gsig" type="range" min="0.5" max="5" step="0.1" value="1.5"></div>
+      <div class="field"><label for="gyro">Gyro-Bias <output id="vGy"></output></label><input id="gyro" type="range" min="0" max="1.5" step="0.05" value="0.3"></div>
+      <div class="checks">
+        <label><input id="togG" type="checkbox" checked>GNSS</label>
+        <label><input id="togIR" type="checkbox" checked>IR</label>
+        <label><input id="togUS" type="checkbox" checked>Ultraschall</label>
+      </div>
+    </div>
+
+    <div class="sec">
+      <h2>Schätzfehler (Abstand zur wahren Position)</h2>
+      <table>
+        <tr><td>Nur Odometrie<small>driftet mit der Strecke</small></td><td id="eO">–</td></tr>
+        <tr><td>Fusion (EKF)<small>GNSS, IR und Ultraschall korrigieren</small></td><td id="eF">–</td></tr>
+        <tr><td>Max. Fehler Odometrie</td><td id="mO">–</td></tr>
+        <tr><td>Max. Fehler Fusion</td><td id="mF">–</td></tr>
+        <tr><td>Fusion-Unsicherheit<small>1σ-Werte</small></td><td id="unc">–</td></tr>
+      </table>
+    </div>
+
+    <div class="sec">
+      <h2>Sensoren</h2>
+      <table>
+        <tr><td>GNSS<small id="gSt"></small></td><td id="gErr">–</td></tr>
+        <tr><td>IR links</td><td id="s_irL">–</td></tr>
+        <tr><td>IR rechts</td><td id="s_irR">–</td></tr>
+        <tr><td>Ultraschall vorn</td><td id="s_us">–</td></tr>
+      </table>
+    </div>
+
+    <div class="sec">
+      <h2>Ereignisprotokoll</h2>
+      <div class="log" id="logbox"></div>
+    </div>
+  </aside>
+</div>
+
+<script>
+const W = 40, H = 24, DT = 0.02, DPR = window.devicePixelRatio || 1;
+
+// Karte: Gebäude als Rechtecke [x1,y1,x2,y2] in Metern
+const BLD = [[3,3,11,10.5],[15,3,21,10.5],[25,3,33,10.5],[3,13.5,11,21],[15,13.5,21,21],[25,13.5,33,21]];
+const WALLS = [[0,0,W,0],[W,0,W,H],[W,H,0,H],[0,H,0,0]];
+for (const [x1,y1,x2,y2] of BLD) WALLS.push([x1,y1,x2,y1],[x2,y1,x2,y2],[x2,y2,x1,y2],[x1,y2,x1,y1]);
+
+const ROUTE = [[38.5,12],[38.5,1.5],[1.5,1.5],[1.5,12]];
+const TUN = {x1:14, x2:24, y1:0, y2:12.5};
+
+const SENS = [
+  {id:'irL', name:'IR links',        off: Math.PI/2,  min:0.1, max:1.8, sig:0.02},
+  {id:'irR', name:'IR rechts',       off:-Math.PI/2,  min:0.1, max:1.8, sig:0.02},
+  {id:'us',  name:'Ultraschall vorn', off: 0,          min:0.2, max:4.0, sig:0.03}
+];
+
+const $ = id => document.getElementById(id);
+const cv = $('c'), ctx = cv.getContext('2d');
+const el = {spd:$('spd'), tempo:$('tempo'), gsig:$('gsig'), gyro:$('gyro'),
+            togG:$('togG'), togIR:$('togIR'), togUS:$('togUS'), btn:$('run')};
+
+// Zustand: T = wahr, DR = nur Odometrie, S = EKF-Schätzung [x,y,theta]
+let T, DR, S, P, run = false, wp = 0, t = 0, gT = 0, sT = 0, acc = 0, last = performance.now(), lastUi = 0;
+let trail = {t:[], o:[], f:[]}, gnssPts = [], sens = {}, gnssStatus = '–', gErr = null;
+let maxE = {o:0, f:0}, logs = [], wasInT = false;
+
+// ---------- Hilfsfunktionen ----------
+const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
+const clamp = (v,a,b) => Math.min(b, Math.max(a, v));
+const dist = (a,b) => Math.hypot(a[0]-b[0], a[1]-b[1]);
+const inTunnel = (x,y) => x >= TUN.x1 && x <= TUN.x2 && y <= TUN.y2;
+function gauss(s){ let u = 0; while(!u) u = Math.random(); return s*Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*Math.random()); }
+const mm = (A,B) => A.map((r,i) => B[0].map((_,j) => r.reduce((s,_,k) => s + A[i][k]*B[k][j], 0)));
+const tr = A => A[0].map((_,j) => A.map(r => r[j]));
+
+// Strahlverfolgung: Abstand zur ersten Wand entlang eines Strahls
+function raycast(px, py, ang){
+  const dx = Math.cos(ang), dy = Math.sin(ang);
+  let best = Infinity;
+  for (const [ax,ay,bx,by] of WALLS){
+    const ex = bx-ax, ey = by-ay;
+    const den = dx*ey - dy*ex;               // cross(d, e)
+    if (Math.abs(den) < 1e-12) continue;
+    const apx = ax-px, apy = ay-py;
+    const t_ = (apx*ey - apy*ex) / den;      // Strecke am Strahl
+    const s_ = (apx*dy - apy*dx) / den;      // Position auf der Wand, 0..1
+    if (t_ >= 0 && s_ >= 0 && s_ <= 1 && t_ < best) best = t_;
+  }
+  return best;
+}
+
+// ---------- EKF ----------
+function predict(v, w, dt){
+  const th = S[2], c = Math.cos(th), s = Math.sin(th);
+  S[0] += v*dt*c; S[1] += v*dt*s; S[2] = wrap(th + w*dt);
+  const F = [[1,0,-v*dt*s],[0,1,v*dt*c],[0,0,1]];
+  P = mm(mm(F, P), tr(F));
+  P[0][0] += 0.02*dt; P[1][1] += 0.02*dt; P[2][2] += 0.004*dt; // Prozessrauschen
+}
+
+// Skalare Messung z = h(x) mit Jacobi-Zeile Hj, Gating bei 3σ
+function update(z, h, Hj, R){
+  const PH = [0,1,2].map(i => P[i][0]*Hj[0] + P[i][1]*Hj[1] + P[i][2]*Hj[2]);
+  const Sv = Hj[0]*PH[0] + Hj[1]*PH[1] + Hj[2]*PH[2] + R;
+  const nu = z - h;
+  if (nu*nu/Sv > 9) return {ok:false, nu};
+  const K = PH.map(v => v/Sv);
+  for (let i = 0; i < 3; i++) S[i] += K[i]*nu;
+  S[2] = wrap(S[2]);
+  const HP = [0,1,2].map(j => Hj[0]*P[0][j] + Hj[1]*P[1][j] + Hj[2]*P[2][j]);
+  for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) P[i][j] -= K[i]*HP[j];
+  return {ok:true, nu};
+}
+
+// Abstandssensor: Erwartung aus der Karte, Jacobi numerisch
+function rangeUpdate(sn, z){
+  const e = 1e-4, h0 = raycast(S[0], S[1], S[2] + sn.off);
+  if (!(h0 <= sn.max)) return {ok:false};
+  const Hj = [
+    (raycast(S[0]+e, S[1], S[2]+sn.off) - h0)/e,
+    (raycast(S[0], S[1]+e, S[2]+sn.off) - h0)/e,
+    (raycast(S[0], S[1], S[2]+sn.off+e) - h0)/e
+  ];
+  if (!Hj.every(Number.isFinite)) return {ok:false};
+  return update(z, h0, Hj, sn.sig*sn.sig);
+}
+
+// ---------- Sensorik ----------
+function gnssStep(){
+  if (!el.togG.checked){ gnssStatus = 'aus'; gErr = null; return; }
+  const inT = inTunnel(T[0], T[1]);
+  if (inT !== wasInT){
+    log(inT ? 'GNSS verloren (Tunnel): nur Odometrie und IR/US' : 'GNSS-Fix wieder da', 'warn');
+    wasInT = inT;
+  }
+  if (inT){ gnssStatus = 'Tunnel, kein Fix'; gErr = null; return; }
+  const sig = +el.gsig.value;
+  const zx = T[0] + gauss(sig), zy = T[1] + gauss(sig);
+  gnssStatus = 'Fix';
+  gErr = Math.hypot(zx - T[0], zy - T[1]);
+  gnssPts.push([zx, zy]); if (gnssPts.length > 60) gnssPts.shift();
+  update(zx, S[0], [1,0,0], sig*sig);
+  update(zy, S[1], [0,1,0], sig*sig);
+}
+
+function sensorStep(){
+  for (const sn of SENS){
+    const on = sn.id === 'us' ? el.togUS.checked : el.togIR.checked;
+    const d = raycast(T[0], T[1], T[2] + sn.off);
+    let z = null;
+    if (d >= sn.min && d <= sn.max){
+      z = d + gauss(sn.sig);
+      if (sn.id === 'us' && Math.random() < 0.04) z = 0.3 + Math.random()*3.5; // Echo-Ausreißer
+    }
+    let txt = 'aus', cls = '';
+    if (on){
+      if (z === null) txt = 'außer Reichweite';
+      else {
+        const r = rangeUpdate(sn, z);
+        if (r.ok){ txt = `Korrektur, Innov. ${r.nu >= 0 ? '+' : ''}${r.nu.toFixed(2)} m`; cls = 'ok'; }
+        else if (r.nu !== undefined){ txt = 'verworfen (Gating)'; cls = 'bad'; log(`${sn.name}: ${z.toFixed(2)} m als Ausreißer verworfen`, 'bad'); }
+        else txt = 'keine Kartenvorhersage';
+      }
+    }
+    sens[sn.id] = {z, txt, cls};
+  }
+}
+
+// ---------- Simulationsschritt ----------
+function step(dt){
+  t += dt;
+  const v = +el.spd.value, gy = +el.gyro.value * Math.PI/180;
+
+  // Regler: Wegpunkte der Schleife abfahren
+  if (Math.hypot(ROUTE[wp][0] - T[0], ROUTE[wp][1] - T[1]) < 2) wp = (wp + 1) % ROUTE.length;
+  const g = ROUTE[wp];
+  const w = clamp(2.5*wrap(Math.atan2(g[1]-T[1], g[0]-T[0]) - T[2]), -1.5, 1.5);
+
+  // Wahre Bewegung
+  T[0] += v*dt*Math.cos(T[2]); T[1] += v*dt*Math.sin(T[2]); T[2] = wrap(T[2] + w*dt);
+
+  // Fehlerbehaftete Odometrie: 3 % Skalenfehler, Gyro-Bias, Rauschen
+  const vm = v*1.03 + gauss(0.03), wm = w + gy + gauss(0.01);
+  DR[0] += vm*dt*Math.cos(DR[2]); DR[1] += vm*dt*Math.sin(DR[2]); DR[2] = wrap(DR[2] + wm*dt);
+  predict(vm, wm, dt);
+
+  gT += dt; sT += dt;
+  if (gT >= 1){ gT = 0; gnssStep(); }
+  if (sT >= 0.1){ sT = 0; sensorStep(); pushTrail(); }
+}
+
+function pushTrail(){
+  const add = (a,p) => { a.push(p); if (a.length > 900) a.shift(); };
+  add(trail.t, [T[0],T[1]]); add(trail.o, [DR[0],DR[1]]); add(trail.f, [S[0],S[1]]);
+  maxE.o = Math.max(maxE.o, dist(DR,T)); maxE.f = Math.max(maxE.f, dist(S,T));
+}
+
+function log(msg, cls){
+  logs.unshift(`<div class="${cls}">${t.toFixed(1).padStart(5)} s  ${msg}</div>`);
+  if (logs.length > 40) logs.pop();
+}
+
+function reset(){
+  T = [1.5, 12, 0]; DR = [...T]; S = [...T];
+  P = [[0.05,0,0],[0,0.05,0],[0,0,0.002]];
+  wp = 0; t = 0; gT = 0; sT = 0; acc = 0; wasInT = false;
+  trail = {t:[], o:[], f:[]}; gnssPts = []; sens = {}; gnssStatus = '–'; gErr = null;
+  maxE = {o:0, f:0}; logs = [];
+  run = false; el.btn.textContent = 'Start'; el.btn.className = 'primary';
+  log('Bereit. Start drücken.', '');
+}
+
+// ---------- Darstellung ----------
+function draw(){
+  const cw = cv.clientWidth, ch = cv.clientHeight;
+  if (cv.width !== Math.round(cw*DPR) || cv.height !== Math.round(ch*DPR)){
+    cv.width = Math.round(cw*DPR); cv.height = Math.round(ch*DPR);
+  }
+  ctx.setTransform(DPR,0,0,DPR,0,0);
+  ctx.clearRect(0,0,cw,ch);
+  const C = getComputedStyle(document.documentElement), col = n => C.getPropertyValue(n).trim();
+  const sc = Math.min(cw/(W+2), ch/(H+2)), ox = (cw - W*sc)/2, oy = (ch - H*sc)/2;
+  const X = x => ox + x*sc, Y = y => oy + y*sc;
+
+  // Tunnelzone
+  ctx.globalAlpha = 0.28; ctx.fillStyle = col('--zone');
+  ctx.fillRect(X(TUN.x1), Y(TUN.y1), (TUN.x2-TUN.x1)*sc, (TUN.y2-TUN.y1)*sc);
+  ctx.globalAlpha = 1;
+
+  // Raster (1 m)
+  ctx.strokeStyle = col('--border'); ctx.lineWidth = 1; ctx.beginPath();
+  for (let x = 0; x <= W; x++){ ctx.moveTo(X(x),Y(0)); ctx.lineTo(X(x),Y(H)); }
+  for (let y = 0; y <= H; y++){ ctx.moveTo(X(0),Y(y)); ctx.lineTo(X(W),Y(y)); }
+  ctx.globalAlpha = 0.5; ctx.stroke(); ctx.globalAlpha = 1;
+
+  // Gebäude
+  ctx.fillStyle = col('--bld');
+  for (const [x1,y1,x2,y2] of BLD) ctx.fillRect(X(x1), Y(y1), (x2-x1)*sc, (y2-y1)*sc);
+
+  // Außenwand
+  ctx.strokeStyle = col('--wall'); ctx.lineWidth = 3;
+  ctx.strokeRect(X(0), Y(0), W*sc, H*sc);
+
+  // Sollroute
+  ctx.setLineDash([5,5]); ctx.strokeStyle = col('--muted'); ctx.lineWidth = 1; ctx.globalAlpha = 0.6;
+  ctx.beginPath(); ctx.moveTo(X(1.5),Y(12));
+  for (const [x,y] of [...ROUTE, [1.5,12]]) ctx.lineTo(X(x),Y(y));
+  ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
+
+  // Spuren
+  const poly = (a, color, lw) => {
+    if (a.length < 2) return;
+    ctx.strokeStyle = color; ctx.lineWidth = lw; ctx.beginPath();
+    ctx.moveTo(X(a[0][0]), Y(a[0][1]));
+    for (const p of a) ctx.lineTo(X(p[0]), Y(p[1]));
+    ctx.stroke();
+  };
+  poly(trail.t, col('--true'), 1.5);
+  poly(trail.o, col('--odo'), 1.5);
+  poly(trail.f, col('--fused'), 2.2);
+
+  // GNSS-Rohfixes
+  ctx.fillStyle = col('--gnss');
+  ctx.globalAlpha = 0.65;
+  for (const p of gnssPts){ ctx.beginPath(); ctx.arc(X(p[0]), Y(p[1]), 3, 0, Math.PI*2); ctx.fill(); }
+  ctx.globalAlpha = 1;
+
+  // Unsicherheitsellipse der Fusion (achsenparallel, 2σ)
+  const rx = 2*Math.sqrt(Math.max(P[0][0],0))*sc, ry = 2*Math.sqrt(Math.max(P[1][1],0))*sc;
+  ctx.strokeStyle = col('--fused'); ctx.lineWidth = 1.2; ctx.setLineDash([3,3]);
+  ctx.beginPath(); ctx.ellipse(X(S[0]), Y(S[1]), Math.max(rx,1), Math.max(ry,1), 0, 0, Math.PI*2); ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Sensorstrahlen vom Fahrzeugmittelpunkt
+  const cx = X(T[0]), cy = Y(T[1]);
+  for (const sn of SENS){
+    const on = sn.id === 'us' ? el.togUS.checked : el.togIR.checked;
+    if (!on) continue;
+    const color = sn.id === 'us' ? col('--us') : col('--ir');
+    const beam = (a, len, alpha) => {
+      ctx.globalAlpha = alpha; ctx.strokeStyle = color; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(cx, cy);
+      ctx.lineTo(X(T[0] + len*Math.cos(a)), Y(T[1] + len*Math.sin(a))); ctx.stroke();
+    };
+    const d = Math.min(raycast(T[0], T[1], T[2] + sn.off), sn.max);
+    beam(T[2] + sn.off, d, 0.9);
+    if (sn.id === 'us'){ // Keule ±12°
+      beam(T[2] + sn.off - 0.21, Math.min(d, sn.max), 0.3);
+      beam(T[2] + sn.off + 0.21, Math.min(d, sn.max), 0.3);
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  // Odometrie- und Fusionsmarker
+  ctx.fillStyle = col('--odo');
+  ctx.beginPath(); ctx.arc(X(DR[0]), Y(DR[1]), 4, 0, Math.PI*2); ctx.fill();
+  ctx.fillStyle = col('--fused');
+  ctx.beginPath(); ctx.arc(X(S[0]), Y(S[1]), 5, 0, Math.PI*2); ctx.fill();
+
+  // Wahres Fahrzeug
+  ctx.save(); ctx.translate(cx, cy); ctx.rotate(T[2]);
+  ctx.fillStyle = col('--true');
+  ctx.fillRect(-0.6*sc, -0.3*sc, 1.2*sc, 0.6*sc);
+  ctx.fillStyle = col('--surface');
+  ctx.fillRect(0.2*sc, -0.22*sc, 0.3*sc, 0.44*sc);
+  ctx.restore();
+}
+
+function ui(){
+  const f = v => v.toFixed(2) + ' m';
+  $('eO').textContent = f(dist(DR,T));
+  $('eF').textContent = f(dist(S,T));
+  $('mO').textContent = f(maxE.o);
+  $('mF').textContent = f(maxE.f);
+  const sx = Math.sqrt(Math.max(P[0][0],0)), sy = Math.sqrt(Math.max(P[1][1],0));
+  $('unc').textContent = `σx ${sx.toFixed(2)} · σy ${sy.toFixed(2)} m`;
+  $('gSt').textContent = gnssStatus;
+  $('gErr').textContent = gErr === null ? '–' : f(gErr);
+  for (const sn of SENS){
+    const r = sens[sn.id];
+    $('s_'+sn.id).innerHTML = r
+      ? `${r.z === null ? '–' : r.z.toFixed(2) + ' m'}<small class="${r.cls}" style="font-family:'IBM Plex Sans',sans-serif">${r.txt}</small>`
+      : '–';
+  }
+  $('logbox').innerHTML = logs.join('');
+}
+
+function frame(now){
+  const dtF = Math.min(0.1, (now - last)/1000); last = now;
+  if (run){
+    acc += dtF * +el.tempo.value;
+    let n = 0;
+    while (acc >= DT && n < 400){ step(DT); acc -= DT; n++; }
+    if (n >= 400) acc = 0;
+  }
+  draw();
+  if (now - lastUi > 150){ lastUi = now; ui(); }
+  requestAnimationFrame(frame);
+}
+
+// ---------- Bedienung ----------
+el.btn.onclick = () => {
+  run = !run;
+  el.btn.textContent = run ? 'Pause' : 'Start';
+  el.btn.className = run ? '' : 'primary';
+};
+$('reset').onclick = reset;
+const bindLabel = (id, out, fmt) => { const f = () => $(out).textContent = fmt($(id).value); $(id).oninput = f; f(); };
+bindLabel('spd', 'vSpd', v => (+v).toFixed(1) + ' m/s');
+bindLabel('gsig', 'vG', v => (+v).toFixed(1) + ' m');
+bindLabel('gyro', 'vGy', v => (+v).toFixed(2) + ' °/s');
+
+reset();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

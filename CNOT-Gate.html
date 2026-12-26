@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CNOT-Gatter · Blochkugel-Simulation</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1020;--panel:#121a30;--line:#263451;--text:#edf3ff;--muted:#9aabc8;--cyan:#5ee7f2;--pink:#ff78b7;--gold:#ffd166;--green:#9be7ad}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 50% 0%,#1b2b4a 0,#0b1020 58%);color:var(--text);font:15px/1.5 system-ui,-apple-system,Segoe UI,sans-serif}
+main{max-width:1180px;margin:auto;padding:28px 20px 44px}h1{font-size:clamp(1.7rem,4vw,2.45rem);margin:0 0 6px;letter-spacing:-.03em}header p{margin:0 0 20px;color:var(--muted)}
+.layout{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(310px,.9fr);gap:18px}.panel{background:linear-gradient(145deg,#151f38,#10182b);border:1px solid var(--line);border-radius:18px;padding:18px;box-shadow:0 16px 40px #0003}
+h2{font-size:1.04rem;margin:0 0 13px}.sphere-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}.sphere-card{background:#0b1427;border:1px solid #243452;border-radius:13px;padding:8px;min-width:0}.sphere-card h3{font-size:13px;color:#dce7fb;margin:0 0 2px;text-align:center}.sphere-card canvas{width:100%;height:220px;display:block;touch-action:none}.legend{display:flex;gap:14px;flex-wrap:wrap;color:var(--muted);font-size:13px;margin:12px 3px 0}.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px}
+.controls{display:grid;gap:14px}.control label{display:flex;justify-content:space-between;gap:10px;margin-bottom:6px}.control output{color:var(--cyan);font-variant-numeric:tabular-nums}input[type=range]{width:100%;accent-color:var(--cyan)}.toggle{display:flex;gap:9px;align-items:center;color:#dce7fb}.toggle input{accent-color:var(--cyan);width:17px;height:17px}
+.actions{display:flex;gap:8px;flex-wrap:wrap}.btn{border:1px solid #405474;background:#1a2945;color:var(--text);border-radius:10px;padding:9px 12px;font-weight:650;cursor:pointer}.btn.primary{background:linear-gradient(110deg,#087e9b,#1761a2);border-color:#39c6db}.btn:hover{filter:brightness(1.15)}button:focus-visible,input:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+.metrics{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:15px}.metric{background:#0b1427;border:1px solid #243452;border-radius:11px;padding:10px}.metric small{display:block;color:var(--muted);font-size:12px}.metric strong{font-size:1rem;font-variant-numeric:tabular-nums}.status{color:var(--gold);font-size:13px;min-height:20px;margin-top:9px}
+.math{margin-top:14px;background:#0b1427;border:1px solid #243452;border-radius:12px;padding:12px}.equation{font-family:ui-monospace,Consolas,monospace;font-size:13px;line-height:1.8;overflow-wrap:anywhere}.muted,.note{color:var(--muted);font-size:13px}.note{margin:12px 2px 0}.full{grid-column:1/-1}
+.tablewrap{overflow-x:auto;margin-top:14px}table{border-collapse:collapse;width:100%;font-size:13px}th,td{text-align:center;padding:7px;border-bottom:1px solid #263451}th{color:var(--muted);font-weight:600}
+@media(max-width:850px){.layout{grid-template-columns:1fr}}@media(max-width:520px){.sphere-grid{grid-template-columns:1fr}.sphere-card canvas{height:240px}}
+</style></head>
+<body><main>
+<header><h1>Das CNOT-Gatter auf der Blochkugel</h1><p>Untersuche ein Zwei-Qubit-Gatter: Das Kontroll-Qubit entscheidet, ob das Ziel-Qubit mit X (NOT) invertiert wird.</p></header>
+<div class="layout">
+<section class="panel">
+<h2>Blochkugeln der beiden Qubits</h2>
+<div class="sphere-grid">
+<div class="sphere-card"><h3>Kontroll-Qubit · Qubit 1</h3><canvas id="controlSphere" aria-label="Blochkugel des Kontroll-Qubits"></canvas></div>
+<div class="sphere-card"><h3>Ziel-Qubit · Qubit 2</h3><canvas id="targetSphere" aria-label="Blochkugel des Ziel-Qubits"></canvas></div>
+</div>
+<div class="legend"><span><i class="dot" style="background:var(--cyan)"></i>Vor dem CNOT</span><span><i class="dot" style="background:var(--pink)"></i>Nach dem CNOT (bei separierbarem Zustand)</span></div>
+<p class="note">Jede Kugel kann separat mit Maus oder Touch gedreht werden. Wichtig: Bei verschränkten Zuständen lässt sich der Gesamtzustand nicht vollständig durch zwei einzelne Bloch-Vektoren beschreiben.</p>
+</section>
+<aside class="panel">
+<h2>Eingangszustand wählen</h2>
+<div class="controls">
+<div class="control"><label for="cTheta">Kontrolle: θ₁ <output id="cThetaVal">0°</output></label><input id="cTheta" type="range" min="0" max="180" value="0"></div>
+<div class="control"><label for="cPhi">Kontrolle: φ₁ <output id="cPhiVal">0°</output></label><input id="cPhi" type="range" min="0" max="360" value="0"></div>
+<div class="control"><label for="tTheta">Ziel: θ₂ <output id="tThetaVal">90°</output></label><input id="tTheta" type="range" min="0" max="180" value="90"></div>
+<div class="control"><label for="tPhi">Ziel: φ₂ <output id="tPhiVal">0°</output></label><input id="tPhi" type="range" min="0" max="360" value="0"></div>
+<label class="toggle"><input id="apply" type="checkbox" checked> CNOT-Gatter anwenden</label>
+<div class="actions">
+<button class="btn" data-preset="00">|00⟩</button><button class="btn" data-preset="01">|01⟩</button><button class="btn" data-preset="10">|10⟩</button><button class="btn" data-preset="11">|11⟩</button>
+<button class="btn" data-preset="plus0">|+0⟩</button><button class="btn" data-preset="plus1">|+1⟩</button>
+</div>
+</div>
+<div class="status" id="status" aria-live="polite">CNOT ist aktiv.</div>
+<div class="metrics">
+<div class="metric"><small>Kontrolle: P(1)</small><strong id="pc">0,0 %</strong></div>
+<div class="metric"><small>Ziel: P(1), lokal</small><strong id="pt">50,0 %</strong></div>
+<div class="metric"><small>Erwartungswert ⟨Z₁⟩</small><strong id="z1">1,00</strong></div>
+<div class="metric"><small>Erwartungswert ⟨Z₂⟩</small><strong id="z2">0,00</strong></div>
+</div>
+<div class="math"><div class="muted">CNOT-Matrix (Basis |00⟩, |01⟩, |10⟩, |11⟩)</div>
+<div class="equation">CNOT = ⎡1 0 0 0⎤<br>　　　 ⎢0 1 0 0⎥<br>　　　 ⎢0 0 0 1⎥<br>　　　 ⎣0 0 1 0⎦</div>
+<div class="muted">|c,t⟩ → |c, t ⊕ c⟩</div></div>
+</aside>
+<section class="panel full">
+<h2>Rechenergebnis des Zwei-Qubit-Zustands</h2>
+<div class="muted">Die Amplituden werden als komplexe Zahlen berechnet. Ein Stern (*) kennzeichnet den Zustand nach CNOT.</div>
+<div class="tablewrap"><table><thead><tr><th>Basiszustand</th><th>Amplitude vorher</th><th>Amplitude nachher</th><th>Wahrscheinlichkeit nachher</th></tr></thead><tbody id="amplitudes"></tbody></table></div>
+<p class="note">Bei einem allgemeinen Eingangszustand kann CNOT Verschränkung erzeugen. Dann sind die angezeigten lokalen Bloch-Vektoren die reduzierten Zustände der einzelnen Qubits; ihre Länge kann kleiner als 1 sein. Die Tabelle zeigt den vollständigen gemeinsamen Zustand.</p>
+</section>
+</div></main>
+<script>
+const $=id=>document.getElementById(id), rad=x=>x*Math.PI/180;
+const ids=['cTheta','cPhi','tTheta','tPhi'];let views={controlSphere:{yaw:-.65,pitch:.35,drag:false},targetSphere:{yaw:-.65,pitch:.35,drag:false}};
+function cplx(r,i=0){return {r,i}}function add(a,b){return cplx(a.r+b.r,a.i+b.i)}function mul(a,b){return cplx(a.r*b.r-a.i*b.i,a.r*b.i+a.i*b.r)}function scale(a,s){return cplx(a.r*s,a.i*s)}function mag2(a){return a.r*a.r+a.i*a.i}
+function qubit(t,p){let a=rad(t),b=rad(p);return [cplx(Math.cos(a/2)),cplx(Math.sin(a/2)*Math.cos(b),Math.sin(a/2)*Math.sin(b))]}
+function tensor(a,b){return [mul(a[0],b[0]),mul(a[0],b[1]),mul(a[1],b[0]),mul(a[1],b[1])]}
+function compute(){
+ let c=qubit(+$('cTheta').value,+$('cPhi').value),t=qubit(+$('tTheta').value,+$('tPhi').value),input=tensor(c,t);
+ let out=$('apply').checked?[input[0],input[1],input[3],input[2]]:input.slice();
+ // reduced density matrix Bloch coordinates: x=2 Re rho01, y=-2 Im rho01, z=rho00-rho11
+ function reduced(which){let a=out, p0=0,p1=0,r01=cplx(0);if(which===0){p0=mag2(a[0])+mag2(a[1]);p1=mag2(a[2])+mag2(a[3]);r01=add(mul(a[0],{r:a[2].r,i:-a[2].i}),mul(a[1],{r:a[3].r,i:-a[3].i}));}else{p0=mag2(a[0])+mag2(a[2]);p1=mag2(a[1])+mag2(a[3]);r01=add(mul(a[0],{r:a[1].r,i:-a[1].i}),mul(a[2],{r:a[3].r,i:-a[3].i}));}return [2*r01.r,-2*r01.i,p0-p1]}
+ let beforeC=[Math.sin(rad(+$('cTheta').value))*Math.cos(rad(+$('cPhi').value)),Math.sin(rad(+$('cTheta').value))*Math.sin(rad(+$('cPhi').value)),Math.cos(rad(+$('cTheta').value))];
+ let beforeT=[Math.sin(rad(+$('tTheta').value))*Math.cos(rad(+$('tPhi').value)),Math.sin(rad(+$('tTheta').value))*Math.sin(rad(+$('tPhi').value)),Math.cos(rad(+$('tTheta').value))];
+ let afterC=reduced(0),afterT=reduced(1);
+ ids.forEach((id,i)=>$(id+'Val').textContent=$(id).value+'°');
+ $('pc').textContent=((1-afterC[2])/2*100).toFixed(1).replace('.',',')+' %';
+ $('pt').textContent=((1-afterT[2])/2*100).toFixed(1).replace('.',',')+' %';
+ $('z1').textContent=afterC[2].toFixed(2).replace('.',',');$('z2').textContent=afterT[2].toFixed(2).replace('.',',');
+ $('status').textContent=$('apply').checked?'CNOT angewendet. Pink zeigt die lokalen Ausgangszustände nach dem Gatter.':'CNOT umgangen – es werden die Eingangszustände gezeigt.';
+ let names=['|00⟩','|01⟩','|10⟩','|11⟩'];
+ $('amplitudes').innerHTML=names.map((n,i)=>`<tr><td>${n}</td><td>${complex(input[i])}</td><td>${complex(out[i])}</td><td>${(mag2(out[i])*100).toFixed(2).replace('.',',')} %</td></tr>`).join('');
+ drawSphere('controlSphere',beforeC,afterC);drawSphere('targetSphere',beforeT,afterT);
+}
+function complex(a){let r=Math.abs(a.r)<1e-8?0:a.r,i=Math.abs(a.i)<1e-8?0:a.i;return `${r.toFixed(3).replace('.',',')} ${i<0?'−':'+'} ${Math.abs(i).toFixed(3).replace('.',',')}i`}
+function rotate(v,view){let [x,y,z]=v,cy=Math.cos(view.yaw),sy=Math.sin(view.yaw),cp=Math.cos(view.pitch),sp=Math.sin(view.pitch),X=cy*x-sy*y,Y=sy*x+cy*y;return [X,cp*z-sp*Y,sp*z+cp*Y]}
+function drawSphere(id,v,wvec){let can=$(id),ctx=can.getContext('2d'),rect=can.getBoundingClientRect(),dpr=Math.min(devicePixelRatio||1,2),W=rect.width,H=rect.height;can.width=W*dpr;can.height=H*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,W,H);let cx=W/2,cy=H/2,R=Math.min(W*.35,H*.36,105),view=views[id];
+function proj(a){let q=rotate(a,view);return [cx+R*q[0],cy-R*q[1],q[2]]}
+let g=ctx.createRadialGradient(cx-R*.3,cy-R*.4,2,cx,cy,R);g.addColorStop(0,'rgba(87,139,190,.18)');g.addColorStop(1,'rgba(37,71,112,.04)');ctx.beginPath();ctx.arc(cx,cy,R,0,Math.PI*2);ctx.fillStyle=g;ctx.fill();ctx.strokeStyle='#54708f';ctx.lineWidth=1.3;ctx.stroke();
+function path(points,color,dash=[]){ctx.beginPath();points.forEach((a,i)=>{let p=proj(a);i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1])});ctx.strokeStyle=color;ctx.setLineDash(dash);ctx.stroke();ctx.setLineDash([])}
+let equ=[];for(let i=0;i<=100;i++){let a=i/100*Math.PI*2;equ.push([Math.cos(a),Math.sin(a),0])}path(equ,'#405777',[3,4]);
+path([[-1.15,0,0],[1.15,0,0]],'#8ba2c1');path([[0,-1.15,0],[0,1.15,0]],'#8ba2c1');path([[0,0,-1.15],[0,0,1.15]],'#8ba2c1');
+function label(vec,s,dx=0,dy=0){let p=proj(vec);ctx.fillStyle='#c9d8ef';ctx.font='11px system-ui';ctx.fillText(s,p[0]+dx,p[1]+dy)}label([1.2,0,0],'x');label([0,1.2,0],'y');label([0,0,1.2],'|0⟩',4,-2);label([0,0,-1.2],'|1⟩',4,4);
+function arrow(vec,color){let p=proj(vec);ctx.beginPath();ctx.moveTo(cx,cy);ctx.lineTo(p[0],p[1]);ctx.strokeStyle=color;ctx.lineWidth=3.5;ctx.lineCap='round';ctx.stroke();let a=Math.atan2(p[1]-cy,p[0]-cx),s=8;ctx.beginPath();ctx.moveTo(p[0],p[1]);ctx.lineTo(p[0]-s*Math.cos(a-.45),p[1]-s*Math.sin(a-.45));ctx.lineTo(p[0]-s*Math.cos(a+.45),p[1]-s*Math.sin(a+.45));ctx.closePath();ctx.fillStyle=color;ctx.fill()}
+arrow(v,'#5ee7f2');let norm=Math.hypot(...wvec);if(norm>.015)arrow(wvec,'#ff78b7');ctx.beginPath();ctx.arc(cx,cy,3,0,Math.PI*2);ctx.fillStyle='#e7efff';ctx.fill()}
+ids.forEach(id=>$(id).addEventListener('input',compute));$('apply').addEventListener('change',compute);
+document.querySelectorAll('[data-preset]').forEach(b=>b.addEventListener('click',()=>{let p=b.dataset.preset,vals={ '00':[0,0,0,0],'01':[0,0,180,0],'10':[180,0,0,0],'11':[180,0,180,0],'plus0':[90,0,0,0],'plus1':[90,0,180,0]}[p];ids.forEach((id,i)=>$(id).value=vals[i]);$('apply').checked=true;compute()}));
+Object.keys(views).forEach(id=>{let c=$(id),v=views[id];c.addEventListener('pointerdown',e=>{v.drag=true;v.x=e.clientX;v.y=e.clientY;c.setPointerCapture(e.pointerId)});c.addEventListener('pointermove',e=>{if(!v.drag)return;v.yaw+=(e.clientX-v.x)*.009;v.pitch=Math.max(-1.3,Math.min(1.3,v.pitch+(e.clientY-v.y)*.009));v.x=e.clientX;v.y=e.clientY;compute()});['pointerup','pointercancel'].forEach(ev=>c.addEventListener(ev,()=>v.drag=false))});
+window.addEventListener('resize',compute);compute();
+</script></body></html>

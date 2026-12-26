@@ -1,0 +1,487 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Blochkugel: Rotation eines Bloch-Vektors</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#eef1f4;--surface:#ffffff;--text:#16202e;--muted:#56627a;--border:#d5dce6;
+  --accent:#1d4ed8;--vec:#b45309;
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#0c131e;--surface:#152030;--text:#e4eaf3;--muted:#97a4bb;--border:#2a3a51;
+    --accent:#7aa7ff;--vec:#fbbf24;
+    color-scheme:dark;
+  }
+}
+*{box-sizing:border-box}
+body{margin:0;padding:20px;background:var(--bg);color:var(--text);font:15px/1.55 "IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif}
+h1{font-size:21px;font-weight:600;margin:0 0 4px;letter-spacing:-.01em}
+h2{font-size:14px;font-weight:600;margin:0 0 8px}
+.sub{color:var(--muted);margin:0 0 18px;max-width:72ch}
+.wrap{max-width:1220px;margin:0 auto}
+.figs{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;align-items:start}
+@media (max-width:860px){.figs{grid-template-columns:1fr}}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:14px}
+.fig{background:#0a0f1c;border-radius:6px;display:block;width:100%;aspect-ratio:1/1;height:auto}
+#c3{touch-action:none;cursor:grab}
+#c3:active{cursor:grabbing}
+.cap{font-size:13px;color:var(--muted);margin:10px 0 0;line-height:1.5}
+.cap b{color:var(--text);font-weight:600}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:14px;margin-top:14px;align-items:start}
+@media (max-width:920px){.layout{grid-template-columns:1fr}}
+.prose{max-width:72ch}
+.prose p{margin:0 0 10px}
+.formula{font-family:"IBM Plex Mono",monospace;font-size:13px;background:var(--bg);border-radius:6px;padding:8px 10px;margin:8px 0 12px;overflow-x:auto;white-space:nowrap}
+.ctrl{display:grid;gap:12px}
+.field label{display:flex;justify-content:space-between;font-size:13.5px;color:var(--muted);margin-bottom:2px}
+.field output{font-family:"IBM Plex Mono",monospace;color:var(--text)}
+input[type=range]{width:100%;accent-color:var(--accent)}
+select,button{font:inherit;color:var(--text);background:var(--surface);border:1px solid var(--border);border-radius:7px;padding:6px 10px}
+select{width:100%}
+.custom{display:grid;gap:10px;padding:10px;border:1px dashed var(--border);border-radius:8px}
+.custom[hidden]{display:none}
+.btns{display:flex;gap:8px}
+.btns button{flex:1;cursor:pointer}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:500}
+.presets{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.presets button{padding:6px 4px;font-family:"IBM Plex Mono",monospace;font-size:12.5px;cursor:pointer}
+.checks{display:flex;flex-wrap:wrap;gap:8px 14px;font-size:14px}
+.checks label{display:flex;align-items:center;gap:6px;cursor:pointer}
+table{width:100%;border-collapse:collapse;font-size:13.5px}
+td{padding:5px 0;border-bottom:1px solid var(--border);vertical-align:top}
+td:last-child{text-align:right;font-family:"IBM Plex Mono",monospace;font-variant-numeric:tabular-nums;white-space:nowrap}
+.sec{margin-top:14px;padding-top:12px;border-top:1px solid var(--border)}
+.hint{font-size:12.5px;color:var(--muted);margin:6px 0 0}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>Blochkugel: Rotation eines Bloch-Vektors</h1>
+<p class="sub">Ein Qubit-Zustand ist ein Punkt auf der Blochkugel. Ein Ein-Qubit-Gatter dreht diesen Punkt um eine Achse. Die Simulation zeigt die Drehung räumlich auf der Kugel und in der Ebene senkrecht zur Drehachse.</p>
+
+<div class="figs">
+  <div class="card">
+    <canvas id="c3" class="fig"></canvas>
+    <p class="cap"><b>Figur 1: Blochkugel.</b> Der Vektor r ist der Zustand, die gestrichelte Achse die Drehachse n, der Kreis die Bahn der Drehung. Ziehen Sie mit der Maus, um die Ansicht zu drehen.</p>
+  </div>
+  <div class="card">
+    <canvas id="c2" class="fig"></canvas>
+    <p class="cap"><b>Figur 2: Rotationsebene senkrecht zu n.</b> Der Radius ρ ist der Abstand des Zustands zur Achse. Die Drehung läuft als Kreisbogen von e₁ nach e₂.</p>
+  </div>
+</div>
+
+<div class="layout">
+  <div class="card prose">
+    <h2>Was dargestellt wird</h2>
+    <p>Ein reiner Ein-Qubit-Zustand |ψ⟩ = α|0⟩ + β|1⟩ entspricht dem Bloch-Vektor r = (sin θ cos φ, sin θ sin φ, cos θ) mit Länge 1. Der Nordpol ist |0⟩, der Südpol |1⟩, die Punkte auf dem Äquator sind die Superpositionen wie |+⟩ und |+i⟩. Die Wahrscheinlichkeit für die Messung |0⟩ ist P(0) = (1 + z)/2.</p>
+    <p>Ein Gatter der Form U = exp(−i θ/2 · n·σ) dreht r um die Achse n um den Winkel θ, im Rechtsschraubensinn. Die Drehung lässt sich mit der Rodrigues-Formel berechnen:</p>
+    <div class="formula">r′ = r cos θ + (n × r) sin θ + n (n · r) (1 − cos θ)</div>
+    <p>Die Komponente von r längs n bleibt dabei erhalten. Alle Punkte bewegen sich auf einem Kreis, dessen Mittelpunkt auf der Achse liegt. Der Radius ist ρ = √(1 − (n · r)²). Ist ρ = 0, liegt der Zustand auf der Achse, und das Gatter ändert ihn nicht.</p>
+    <p>Die Presets entsprechen bekannten Gattern bis auf eine globale Phase, die auf Messwerte keinen Einfluss hat. Das Hadamard-Gatter ist eine π-Drehung um (x + z)/√2.</p>
+    <p class="hint">Bei einem Zustand mit ρ = 0 bleibt die Anzeige in Figur 2 leer. Dies ist kein Fehler, sondern zeigt, dass dieser Zustand nicht gedreht wird.</p>
+  </div>
+
+  <aside class="card">
+    <h2>Steuerung</h2>
+    <div class="ctrl">
+      <div class="field"><label for="init">Ausgangszustand</label>
+        <select id="init">
+          <option value="z0">|0⟩ (Nordpol)</option>
+          <option value="z1">|1⟩ (Südpol)</option>
+          <option value="px">|+⟩</option>
+          <option value="mx">|−⟩</option>
+          <option value="py">|+i⟩</option>
+          <option value="my">|−i⟩</option>
+          <option value="c">benutzerdefiniert</option>
+        </select></div>
+      <div class="custom" id="initCustom" hidden>
+        <div class="field"><label for="th0">Polwinkel θ <output id="vTh0"></output></label><input id="th0" type="range" min="0" max="180" step="1" value="60"></div>
+        <div class="field"><label for="ph0">Azimut φ <output id="vPh0"></output></label><input id="ph0" type="range" min="0" max="360" step="1" value="30"></div>
+      </div>
+
+      <div class="field"><label for="axis">Drehachse n</label>
+        <select id="axis">
+          <option value="x">x-Achse</option>
+          <option value="y" selected>y-Achse</option>
+          <option value="z">z-Achse</option>
+          <option value="h">(x + z)/√2</option>
+          <option value="c">benutzerdefiniert</option>
+        </select></div>
+      <div class="custom" id="axCustom" hidden>
+        <div class="field"><label for="axTh">Polwinkel der Achse <output id="vAxTh"></output></label><input id="axTh" type="range" min="0" max="180" step="1" value="60"></div>
+        <div class="field"><label for="axPh">Azimut der Achse <output id="vAxPh"></output></label><input id="axPh" type="range" min="0" max="360" step="1" value="45"></div>
+      </div>
+
+      <div class="field"><label for="ang">Drehwinkel θ <output id="vAng"></output></label><input id="ang" type="range" min="0" max="360" step="1" value="90"></div>
+      <div class="field"><label for="dur">Dauer der Animation <output id="vDur"></output></label><input id="dur" type="range" min="0.5" max="4" step="0.1" value="1.5"></div>
+
+      <div class="btns">
+        <button id="go" class="primary">Drehen</button>
+        <button id="reset">Zurücksetzen</button>
+      </div>
+
+      <div class="presets">
+        <button data-axis="x" data-deg="180">X</button>
+        <button data-axis="y" data-deg="180">Y</button>
+        <button data-axis="z" data-deg="180">Z</button>
+        <button data-axis="x" data-deg="90">√X</button>
+        <button data-axis="z" data-deg="90">S</button>
+        <button data-axis="z" data-deg="45">T</button>
+        <button data-axis="h" data-deg="180">H</button>
+      </div>
+
+      <div class="checks">
+        <label><input id="trail" type="checkbox" checked>Spur zeigen</label>
+        <label><input id="orbit" type="checkbox" checked>Bahn zeigen</label>
+      </div>
+    </div>
+
+    <div class="sec">
+      <h2>Zustand</h2>
+      <table>
+        <tr><td>Bloch-Vektor r</td><td id="vec">–</td></tr>
+        <tr><td>Polwinkel θ<sub>B</sub></td><td id="tb">–</td></tr>
+        <tr><td>Azimut φ<sub>B</sub></td><td id="pb">–</td></tr>
+        <tr><td>Amplitude α<small>|0⟩</small></td><td id="al">–</td></tr>
+        <tr><td>Amplitude β<small>|1⟩</small></td><td id="be">–</td></tr>
+        <tr><td>P(0) / P(1)</td><td id="p01">–</td></tr>
+      </table>
+    </div>
+
+    <div class="sec">
+      <h2>Drehung</h2>
+      <table>
+        <tr><td>Abstand ρ zur Achse</td><td id="rho">–</td></tr>
+        <tr><td>Komponente n · r</td><td id="nr">–</td></tr>
+        <tr><td>Achse n</td><td id="nv">–</td></tr>
+      </table>
+    </div>
+  </aside>
+</div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const DEG = Math.PI/180, DPR = window.devicePixelRatio || 1;
+const c3 = $('c3'), x3 = c3.getContext('2d'), c2 = $('c2'), x2 = c2.getContext('2d');
+const BG = '#0a0f1c';
+const CV = {vec:'251,191,36', trail:'34,211,238', orbit:'167,139,250', axis:'244,114,182', grid:'148,163,184', white:'241,245,249'};
+
+// ---------- Vektorrechnung ----------
+const dot = (a,b) => a[0]*b[0] + a[1]*b[1] + a[2]*b[2];
+const cross = (a,b) => [a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]];
+const nrm = a => Math.hypot(a[0], a[1], a[2]);
+const unit = a => { const l = nrm(a) || 1; return a.map(v => v/l); };
+const add = (a,b) => [a[0]+b[0], a[1]+b[1], a[2]+b[2]];
+const scl = (a,s) => a.map(v => v*s);
+const ease = x => x < 0.5 ? 2*x*x : 1 - Math.pow(-2*x + 2, 2)/2;
+// Rodrigues: Drehung von v um die Achse n (Einheitsvektor) um den Winkel a
+const rot = (v, n, a) => {
+  const c = Math.cos(a), s = Math.sin(a), d = dot(n, v), cr = cross(n, v);
+  return [0,1,2].map(i => v[i]*c + cr[i]*s + n[i]*d*(1-c));
+};
+
+// Zerlegung bezüglich der Achse: Mittelpunkt c, Radius rho, Basis e1 (zu r) und e2 = n × e1
+function basisFor(b, n){
+  const d = dot(n, b), c = scl(n, d), rv = add(b, scl(c, -1)), rho = nrm(rv);
+  if (rho < 1e-4) return {c, rho, e1:null, e2:null};
+  const e1 = scl(rv, 1/rho), e2 = cross(n, e1);
+  return {c, rho, e1, e2};
+}
+
+// ---------- Zustand ----------
+let r = [0,0,1], trail = [], anim = null, animS = 0;
+let view = {yaw:0.6, pitch:-0.35}, drag = null, lastUi = 0;
+
+function axisVec(){
+  const k = $('axis').value;
+  if (k === 'x') return [1,0,0];
+  if (k === 'y') return [0,1,0];
+  if (k === 'z') return [0,0,1];
+  if (k === 'h') return unit([1,0,1]);
+  const t = +$('axTh').value*DEG, p = +$('axPh').value*DEG;
+  return [Math.sin(t)*Math.cos(p), Math.sin(t)*Math.sin(p), Math.cos(t)];
+}
+const curN = () => anim ? anim.n : axisVec();
+
+function initVec(){
+  const k = $('init').value;
+  const map = {z0:[0,0,1], z1:[0,0,-1], px:[1,0,0], mx:[-1,0,0], py:[0,1,0], my:[0,-1,0]};
+  if (map[k]) return map[k].slice();
+  const t = +$('th0').value*DEG, p = +$('ph0').value*DEG;
+  return [Math.sin(t)*Math.cos(p), Math.sin(t)*Math.sin(p), Math.cos(t)];
+}
+
+function reset(){ anim = null; animS = 0; r = initVec(); trail = []; }
+
+function startRot(){
+  if (anim) return;
+  anim = {r0: r.slice(), n: axisVec(), th: +$('ang').value*DEG, t0: performance.now(), dur: +$('dur').value*1000};
+  trail.push(r.slice());
+}
+
+// ---------- Projektion der Kugel ----------
+let G = {cx:0, cy:0, R:1};
+function P3(p){
+  const cyw = Math.cos(view.yaw), syw = Math.sin(view.yaw), cp = Math.cos(view.pitch), sp = Math.sin(view.pitch);
+  const x1 = p[0]*cyw - p[1]*syw, y1 = p[0]*syw + p[1]*cyw, z1 = p[2];
+  const y2 = y1*cp - z1*sp, z2 = y1*sp + z1*cp;
+  return [x1, z2, -y2];   // Bildschirm rechts, oben, Tiefe (positiv = vorn)
+}
+const S3 = p => { const q = P3(p); return [G.cx + G.R*q[0], G.cy - G.R*q[1], q[2]]; };
+
+function size(c){
+  const w = c.clientWidth, h = c.clientHeight;
+  if (c.width !== Math.round(w*DPR) || c.height !== Math.round(h*DPR)){
+    c.width = Math.round(w*DPR); c.height = Math.round(h*DPR);
+  }
+  return [w, h];
+}
+
+function curve(fn, N, base, aF, aB, lw){
+  let prev = null;
+  x3.lineWidth = lw;
+  for (let i = 0; i <= N; i++){
+    const s = S3(fn(i/N*2*Math.PI));
+    if (prev){
+      const front = prev[2] + s[2] >= 0;
+      x3.strokeStyle = `rgba(${base},${front ? aF : aB})`;
+      x3.beginPath(); x3.moveTo(prev[0], prev[1]); x3.lineTo(s[0], s[1]); x3.stroke();
+    }
+    prev = s;
+  }
+}
+
+function polyline(pts, base, alpha, lw){
+  if (pts.length < 2) return;
+  x3.strokeStyle = `rgba(${base},${alpha})`; x3.lineWidth = lw; x3.beginPath();
+  pts.forEach((p, i) => { const s = S3(p); i ? x3.lineTo(s[0], s[1]) : x3.moveTo(s[0], s[1]); });
+  x3.stroke();
+}
+
+function label(text, p, base, sz){
+  const s = S3(p);
+  x3.font = `${sz||13}px "IBM Plex Sans", sans-serif`;
+  x3.fillStyle = `rgba(${base},${s[2] >= 0 ? 1 : 0.4})`;
+  x3.textAlign = 'center'; x3.textBaseline = 'middle';
+  x3.fillText(text, s[0], s[1]);
+}
+
+function draw3(){
+  const [w, h] = size(c3);
+  x3.setTransform(DPR,0,0,DPR,0,0);
+  x3.fillStyle = BG; x3.fillRect(0,0,w,h);
+  G = {cx: w/2, cy: h/2, R: Math.min(w,h)*0.38};
+
+  // Kugel
+  const gr = x3.createRadialGradient(G.cx - G.R*0.35, G.cy - G.R*0.35, G.R*0.1, G.cx, G.cy, G.R);
+  gr.addColorStop(0, 'rgba(70,95,140,0.45)'); gr.addColorStop(1, 'rgba(8,12,22,0.95)');
+  x3.fillStyle = gr; x3.beginPath(); x3.arc(G.cx, G.cy, G.R, 0, Math.PI*2); x3.fill();
+  x3.strokeStyle = `rgba(${CV.grid},0.7)`; x3.lineWidth = 1.2; x3.beginPath(); x3.arc(G.cx, G.cy, G.R, 0, Math.PI*2); x3.stroke();
+
+  // Großkreise und Breitenkreis
+  curve(t => [Math.cos(t), Math.sin(t), 0], 120, CV.grid, 0.45, 0.12, 1);
+  curve(t => [Math.cos(t), 0, Math.sin(t)], 120, CV.grid, 0.45, 0.12, 1);
+  curve(t => [0, Math.cos(t), Math.sin(t)], 120, CV.grid, 0.45, 0.12, 1);
+  curve(t => [0.866*Math.cos(t), 0.866*Math.sin(t), 0.5], 120, CV.grid, 0.22, 0.06, 1);
+
+  // Basiszustände
+  for (const [p, t] of [[[0,0,1.2],'|0⟩'], [[0,0,-1.25],'|1⟩'], [[1.2,0,0],'|+⟩'], [[-1.25,0,0],'|−⟩'], [[0,1.2,0],'|+i⟩'], [[0,-1.25,0],'|−i⟩']])
+    label(t, p, CV.white, 12);
+
+  const n = curN(), th = +$('ang').value*DEG;
+  const b = anim ? anim.r0 : r;
+  const bs = basisFor(b, n);
+
+  // Drehachse
+  const ax0 = scl(n, -1.3), ax1 = scl(n, 1.3);
+  x3.setLineDash([5,4]); polyline([ax0, ax1], CV.axis, 0.85, 1.5); x3.setLineDash([]);
+  label('n', scl(n, 1.42), CV.axis, 14);
+
+  // Bahn (Kreis um die Achse)
+  if ($('orbit').checked && bs.e1){
+    const orbitPt = u => add(bs.c, add(scl(bs.e1, bs.rho*Math.cos(u)), scl(bs.e2, bs.rho*Math.sin(u))));
+    x3.setLineDash([4,4]);
+    curve(orbitPt, 160, CV.orbit, 0.8, 0.25, 1.3);
+    x3.setLineDash([]);
+  }
+
+  // Spur
+  if ($('trail').checked) polyline(trail, CV.trail, 0.85, 2);
+
+  // Vorschau bzw. laufender Bogen
+  const arcA = anim ? th*animS : th;
+  if (bs.e1 && arcA > 0){
+    const pts = [];
+    for (let i = 0; i <= 60; i++) pts.push(rot(b, n, arcA*i/60));
+    polyline(pts, CV.vec, 0.9, 2.2);
+  }
+  if (!anim && bs.e1){
+    const tg = S3(rot(b, n, th));
+    x3.strokeStyle = `rgba(${CV.white},0.8)`; x3.setLineDash([3,3]); x3.lineWidth = 1.2;
+    x3.beginPath(); x3.arc(tg[0], tg[1], 6, 0, Math.PI*2); x3.stroke(); x3.setLineDash([]);
+  }
+
+  // Bloch-Vektor
+  const tip = S3(r), org = S3([0,0,0]);
+  const va = tip[2] >= 0 ? 1 : 0.4;
+  x3.strokeStyle = `rgba(${CV.vec},${va})`; x3.lineWidth = 2.6;
+  x3.beginPath(); x3.moveTo(org[0], org[1]); x3.lineTo(tip[0], tip[1]); x3.stroke();
+  x3.fillStyle = `rgba(${CV.vec},${va})`;
+  x3.beginPath(); x3.arc(tip[0], tip[1], 5.5, 0, Math.PI*2); x3.fill();
+  x3.fillStyle = `rgba(${CV.white},0.7)`;
+  x3.beginPath(); x3.arc(org[0], org[1], 2, 0, Math.PI*2); x3.fill();
+}
+
+// ---------- Figur 2: Rotationsebene ----------
+function draw2(){
+  const [w, h] = size(c2);
+  x2.setTransform(DPR,0,0,DPR,0,0);
+  x2.fillStyle = BG; x2.fillRect(0,0,w,h);
+  const n = curN(), th = +$('ang').value*DEG;
+  const b = anim ? anim.r0 : r;
+  const bs = basisFor(b, n);
+  const cx = w/2, cy = h/2, Sc = Math.min(w,h)*0.36;
+
+  // Rahmen der Ebene: Achsen e1, e2
+  x2.strokeStyle = `rgba(${CV.grid},0.35)`; x2.lineWidth = 1;
+  x2.beginPath(); x2.moveTo(cx - Sc*1.15, cy); x2.lineTo(cx + Sc*1.15, cy); x2.moveTo(cx, cy - Sc*1.15); x2.lineTo(cx, cy + Sc*1.15); x2.stroke();
+  x2.font = '13px "IBM Plex Mono", monospace'; x2.fillStyle = `rgba(${CV.white},0.8)`;
+  x2.textAlign = 'left'; x2.textBaseline = 'middle';
+  x2.fillText('e₁', cx + Sc*1.18, cy);
+  x2.textAlign = 'center'; x2.textBaseline = 'bottom';
+  x2.fillText('e₂', cx, cy - Sc*1.18);
+
+  if (!bs.e1){
+    x2.font = '14px "IBM Plex Sans", sans-serif'; x2.fillStyle = `rgba(${CV.white},0.8)`;
+    x2.textAlign = 'center'; x2.textBaseline = 'middle';
+    x2.fillText('Zustand liegt auf der Drehachse.', cx, cy - 10);
+    x2.fillText('Keine Drehung in dieser Ebene.', cx, cy + 12);
+    return;
+  }
+
+  const R = Sc*bs.rho;
+  const Q = a => [cx + R*Math.cos(a), cy - R*Math.sin(a)];
+
+  // Kreis
+  x2.setLineDash([4,4]); x2.strokeStyle = `rgba(${CV.orbit},0.7)`; x2.lineWidth = 1.3;
+  x2.beginPath(); x2.arc(cx, cy, R, 0, Math.PI*2); x2.stroke(); x2.setLineDash([]);
+
+  // Bogen
+  const arcA = anim ? th*animS : th;
+  if (arcA > 0){
+    x2.strokeStyle = `rgba(${CV.vec},0.95)`; x2.lineWidth = 3.2; x2.beginPath();
+    for (let i = 0; i <= 80; i++){ const q = Q(arcA*i/80); i ? x2.lineTo(q[0], q[1]) : x2.moveTo(q[0], q[1]); }
+    x2.stroke();
+  }
+
+  // Startpunkt, Vorschau/aktuelle Position
+  const s0 = Q(0);
+  x2.fillStyle = `rgba(${CV.white},0.95)`; x2.beginPath(); x2.arc(s0[0], s0[1], 4, 0, Math.PI*2); x2.fill();
+  if (!anim){
+    const tg = Q(th);
+    x2.strokeStyle = `rgba(${CV.white},0.8)`; x2.lineWidth = 1.2; x2.setLineDash([3,3]);
+    x2.beginPath(); x2.arc(tg[0], tg[1], 6, 0, Math.PI*2); x2.stroke(); x2.setLineDash([]);
+  } else {
+    const cp = Q(arcA);
+    x2.fillStyle = `rgba(${CV.vec},1)`; x2.beginPath(); x2.arc(cp[0], cp[1], 6, 0, Math.PI*2); x2.fill();
+  }
+
+  // Beschriftung
+  x2.font = '13px "IBM Plex Mono", monospace'; x2.fillStyle = `rgba(${CV.white},0.9)`;
+  x2.textAlign = 'left'; x2.textBaseline = 'top';
+  x2.fillText(`θ = ${(arcA/DEG).toFixed(0)}°`, 10, 10);
+  x2.fillText(`ρ = ${bs.rho.toFixed(3)}`, 10, 28);
+  x2.textBaseline = 'alphabetic';
+  x2.fillStyle = `rgba(${CV.white},0.6)`;
+  x2.fillText('Start', s0[0] + 8, s0[1] + 16);
+}
+
+// ---------- Anzeige ----------
+function ui(){
+  const n = curN();
+  const z = Math.max(-1, Math.min(1, r[2]));
+  const thB = Math.acos(z)/DEG;
+  const sinT = Math.hypot(r[0], r[1]);
+  const phB = sinT < 1e-6 ? null : ((Math.atan2(r[1], r[0])/DEG) + 360) % 360;
+  const a = Math.cos(thB*DEG/2), bb = Math.sin(thB*DEG/2);
+  const nr = dot(n, r);
+  $('vec').textContent = `(${r.map(v => v.toFixed(3)).join(', ')})`;
+  $('tb').textContent = thB.toFixed(1) + '°';
+  $('pb').textContent = phB === null ? '–' : phB.toFixed(1) + '°';
+  $('al').textContent = a.toFixed(3);
+  $('be').textContent = `${bb.toFixed(3)} · e^{i·${(phB ?? 0).toFixed(1)}°}`;
+  $('p01').textContent = `${((1+z)/2).toFixed(3)} / ${((1-z)/2).toFixed(3)}`;
+  $('rho').textContent = Math.sqrt(Math.max(0, 1 - nr*nr)).toFixed(3);
+  $('nr').textContent = nr.toFixed(3);
+  $('nv').textContent = `(${n.map(v => v.toFixed(2)).join(', ')})`;
+}
+
+function syncAxisUi(){ $('axCustom').hidden = $('axis').value !== 'c'; }
+function syncInitUi(){ $('initCustom').hidden = $('init').value !== 'c'; }
+
+function frame(now){
+  if (anim){
+    const p = Math.min(1, (now - anim.t0)/anim.dur);
+    animS = ease(p);
+    r = rot(anim.r0, anim.n, anim.th*animS);
+    trail.push(r.slice()); if (trail.length > 600) trail.shift();
+    if (p >= 1){
+      r = unit(rot(anim.r0, anim.n, anim.th));
+      trail.push(r.slice());
+      anim = null; animS = 0;
+    }
+  }
+  draw3(); draw2();
+  if (now - lastUi > 120){ lastUi = now; ui(); }
+  requestAnimationFrame(frame);
+}
+
+// ---------- Ziehen zum Drehen der Kugel ----------
+c3.addEventListener('pointerdown', e => { drag = {x: e.clientX, y: e.clientY}; c3.setPointerCapture(e.pointerId); });
+c3.addEventListener('pointermove', e => {
+  if (!drag) return;
+  view.yaw += (e.clientX - drag.x)*0.008;
+  view.pitch = Math.max(-1.5, Math.min(1.5, view.pitch + (e.clientY - drag.y)*0.008));
+  drag = {x: e.clientX, y: e.clientY};
+});
+c3.addEventListener('pointerup', () => { drag = null; });
+c3.addEventListener('pointercancel', () => { drag = null; });
+
+// ---------- Bedienung ----------
+function bind(id, out, fmt){ const f = () => { $(out).textContent = fmt($(id).value); }; $(id).addEventListener('input', f); f(); }
+bind('th0', 'vTh0', v => v + '°');
+bind('ph0', 'vPh0', v => v + '°');
+bind('axTh', 'vAxTh', v => v + '°');
+bind('axPh', 'vAxPh', v => v + '°');
+bind('ang', 'vAng', v => `${v}° (${(v*DEG).toFixed(2)} rad)`);
+bind('dur', 'vDur', v => (+v).toFixed(1) + ' s');
+
+$('go').onclick = startRot;
+$('reset').onclick = reset;
+$('init').onchange = () => { syncInitUi(); reset(); };
+$('th0').onchange = reset; $('ph0').onchange = reset;
+$('axis').onchange = syncAxisUi;
+for (const btn of document.querySelectorAll('.presets button')){
+  btn.onclick = () => {
+    if (anim) return;
+    $('axis').value = btn.dataset.axis; syncAxisUi();
+    $('ang').value = btn.dataset.deg;
+    $('ang').dispatchEvent(new Event('input'));
+    startRot();
+  };
+}
+
+syncAxisUi(); syncInitUi();
+reset();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

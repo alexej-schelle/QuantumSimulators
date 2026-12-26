@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Funknetz-Simulation: Geräte, Access Point, Cloud</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#0e1a24; --panel:#14222e; --canvas:#0b151e; --grid:#1d2f3d;
+  --line:#26394a; --ink:#e7eef4; --mute:#8aa0b2;
+  --signal:#f0a94a; --ok:#79d2a6; --bad:#e8675c; --range:#4f7f9c;
+  color-scheme:dark;
+}
+@media (prefers-color-scheme: light){
+  :root:not([data-theme="dark"]){
+    --bg:#f3f6f9; --panel:#ffffff; --canvas:#fbfdfe; --grid:#dfe7ee;
+    --line:#d3dde6; --ink:#14212b; --mute:#5b6f80;
+    --signal:#b86b0c; --ok:#23805a; --bad:#bf4136; --range:#7aa3bd;
+    color-scheme:light;
+  }
+}
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.5 "IBM Plex Sans",system-ui,sans-serif;background:var(--bg);color:var(--ink)}
+.wrap{display:grid;grid-template-columns:300px 1fr;min-height:100vh}
+aside{background:var(--panel);border-right:1px solid var(--line);padding:24px 20px;overflow:auto}
+main{padding:24px 28px;min-width:0}
+h1{font-size:22px;font-weight:600;margin:0 0 4px;letter-spacing:-.01em}
+h2{font-size:15px;font-weight:600;margin:0 0 8px}
+.lead{color:var(--mute);margin:0 0 18px;max-width:64ch;font-size:14px}
+.ctl{margin:14px 0}
+.ctl label,.field>label{font-size:13px;color:var(--mute)}
+.row{display:flex;justify-content:space-between;align-items:baseline;font-size:13px}
+output{font-family:"IBM Plex Mono",monospace;color:var(--ink);font-size:13px}
+input[type=range]{width:100%;accent-color:var(--signal);margin:6px 0 0}
+select{width:100%;padding:8px;margin-top:6px;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:6px;font:inherit}
+.note{font-size:12.5px;color:var(--mute);margin:8px 0 0;min-height:4em}
+.btns{margin-top:12px}
+button{font:inherit;font-size:13px;padding:8px 12px;border:1px solid var(--line);background:transparent;color:var(--ink);border-radius:6px;cursor:pointer;margin:4px 6px 0 0}
+button:hover{border-color:var(--signal)}
+button:focus-visible{outline:2px solid var(--signal);outline-offset:2px}
+canvas{width:100%;height:auto;display:block;border:1px solid var(--line);border-radius:8px}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;background:var(--line);border:1px solid var(--line);border-radius:8px;overflow:hidden;margin-top:18px}
+.stats div{background:var(--panel);padding:12px 14px;min-width:0}
+.stats small{display:block;color:var(--mute);font-size:12px}
+.stats b{display:block;font-family:"IBM Plex Mono",monospace;font-weight:500;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bars{margin-top:16px;font-size:13px;max-width:560px}
+.bar{display:grid;grid-template-columns:150px 1fr 90px;gap:10px;align-items:center;margin:7px 0}
+.track{height:8px;background:var(--line);border-radius:4px;overflow:hidden}
+.fill{height:100%;width:0;transition:width .2s}
+.mono{font-family:"IBM Plex Mono",monospace;text-align:right}
+.legend{display:flex;flex-wrap:wrap;gap:16px;font-size:12.5px;color:var(--mute);margin-top:12px}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;vertical-align:middle}
+.foot{font-size:12.5px;color:var(--mute);margin-top:20px;max-width:72ch}
+@media (max-width:900px){
+  .wrap{grid-template-columns:1fr}
+  aside{border-right:0;border-bottom:1px solid var(--line)}
+  .stats{grid-template-columns:repeat(2,1fr)}
+  .bar{grid-template-columns:110px 1fr 80px}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+<aside>
+  <h2>Parameter</h2>
+  <div class="field">
+    <label for="tech">Funktechnik</label>
+    <select id="tech">
+      <option value="wlan6">WLAN 802.11ax (Wi-Fi 6)</option>
+      <option value="wlan4">WLAN 802.11n (Wi-Fi 4)</option>
+      <option value="ble">Bluetooth LE 5</option>
+      <option value="btc">Bluetooth Classic</option>
+    </select>
+    <p class="note" id="techNote"></p>
+  </div>
+
+  <div class="ctl"><div class="row"><label for="devices">Anzahl Geräte</label><output id="o-devices"></output></div>
+    <input type="range" id="devices" min="2" max="80" step="1" value="12"></div>
+  <div class="ctl"><div class="row"><label for="range">Reichweite</label><output id="o-range"></output></div>
+    <input type="range" id="range" min="5" max="100" step="1" value="45"></div>
+  <div class="ctl"><div class="row"><label for="bw">Nutz-Bandbreite</label><output id="o-bw"></output></div>
+    <input type="range" id="bw" min="1" max="600" step="1" value="600"></div>
+  <div class="ctl"><div class="row"><label for="size">Paketgröße</label><output id="o-size"></output></div>
+    <input type="range" id="size" min="20" max="1500" step="10" value="1200"></div>
+  <div class="ctl"><div class="row"><label for="rate">Senderate pro Gerät</label><output id="o-rate"></output></div>
+    <input type="range" id="rate" min="0.1" max="20" step="0.1" value="5"></div>
+  <div class="ctl"><div class="row"><label for="interf">Störung (Interferenz)</label><output id="o-interf"></output></div>
+    <input type="range" id="interf" min="0" max="60" step="1" value="0"></div>
+  <div class="ctl"><div class="row"><label for="retries">Max. Wiederholungen</label><output id="o-retries"></output></div>
+    <input type="range" id="retries" min="0" max="7" step="1" value="3"></div>
+  <div class="ctl"><div class="row"><label for="cloud">Latenz zur Cloud</label><output id="o-cloud"></output></div>
+    <input type="range" id="cloud" min="5" max="500" step="5" value="60"></div>
+  <div class="ctl"><div class="row"><label for="speed">Simulationsgeschwindigkeit</label><output id="o-speed"></output></div>
+    <input type="range" id="speed" min="0.25" max="4" step="0.25" value="1"></div>
+
+  <div class="btns">
+    <button id="toggle" type="button">Pause</button>
+    <button id="shuffle" type="button">Geräte neu verteilen</button>
+    <button id="reset" type="button">Statistik zurücksetzen</button>
+  </div>
+</aside>
+
+<main>
+  <h1>Funknetz-Simulation</h1>
+  <p class="lead">Geräte senden per WLAN oder Bluetooth an einen Access Point beziehungsweise Hub. Dieser leitet die Daten über das Internet an einen Cloud-Server weiter. Verändern Sie die Parameter und beobachten Sie, wie Kollisionen, Störungen und Reichweite Zustellrate und Latenz beeinflussen.</p>
+
+  <canvas id="cv" width="900" height="560" role="img" aria-label="Animierte Darstellung des Funknetzes mit Geräten, Access Point und Cloud"></canvas>
+
+  <div class="legend">
+    <span><span class="dot" style="background:var(--signal)"></span>Wellenpaket unterwegs</span>
+    <span><span class="dot" style="background:var(--ok)"></span>Zugestellt</span>
+    <span><span class="dot" style="background:var(--bad)"></span>Verloren (Kollaps)</span>
+    <span><span class="dot" style="background:var(--mute)"></span>Außerhalb der Reichweite</span>
+  </div>
+
+  <div class="stats">
+    <div><small>Gesendet</small><b id="s-sent">0</b></div>
+    <div><small>Zugestellt</small><b id="s-ok">0</b></div>
+    <div><small>Verloren</small><b id="s-lost">0</b></div>
+    <div><small>Verbunden</small><b id="s-conn">0</b></div>
+    <div><small>Ø Latenz</small><b id="s-lat">–</b></div>
+    <div><small>Durchsatz</small><b id="s-thr">–</b></div>
+    <div><small>Wiederholungen</small><b id="s-retr">0</b></div>
+    <div><small>Kanalbelegung (Angebot)</small><b id="s-load">0 %</b></div>
+  </div>
+
+  <div class="bars">
+    <div class="bar"><span>Kollision</span><div class="track"><div class="fill" id="f-col" style="background:var(--signal)"></div></div><span class="mono" id="t-col">0</span></div>
+    <div class="bar"><span>Störung</span><div class="track"><div class="fill" id="f-int" style="background:var(--bad)"></div></div><span class="mono" id="t-int">0</span></div>
+    <div class="bar"><span>Außer Reichweite</span><div class="track"><div class="fill" id="f-rng" style="background:var(--mute)"></div></div><span class="mono" id="t-rng">0</span></div>
+  </div>
+
+  <p class="foot" id="wave" style="margin-top:14px"></p>
+
+  <p class="foot">Vereinfachtes Lehrmodell. Die Pakete sind Gaußsche Wellenpakete aus Hüllkurve und Trägerwelle. Die Breite folgt aus der Paketdauer, und die Ausbreitung lässt sie gemäß σ(x) = σ₀·√(1+(x/x₀)²) zerfließen. Die Trägerwellenlänge ist schematisch und nicht maßstabsgetreu. Die Kollisionswahrscheinlichkeit folgt der Näherung 1 − e^(−G), wobei G die Kanalbelegung aus Anzahl verbundener Geräte, Senderate und Paketdauer ist. Störungen wirken als Zufallsverlust, und die Entfernung erhöht den Verlust quadratisch. Wiederholungen nutzen einen vereinfachten Backoff mit Bestätigungs-Timeout. Die Cloud ist ein fester Verzögerungsbaustein mit Jitter. Routing, TCP-Flusskontrolle und Energieverbrauch sind nicht modelliert. Kanalbelegung über 100 % bedeutet, dass das Angebot die Kapazität übersteigt.</p>
+</main>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+
+const TECH = {
+  wlan6: {range:45, bw:600, size:1200, rate:5, ovh:0.3, max:0, note:'Viele gleichzeitige Verbindungen über einen Access Point. Der Zugriff erfolgt über CSMA/CA: Geräte prüfen vor dem Senden, ob der Kanal frei ist.'},
+  wlan4: {range:60, bw:150, size:1200, rate:5, ovh:0.6, max:0, note:'Älterer Standard mit geringerer Datenrate, dafür oft größerer Reichweite.'},
+  ble:   {range:15, bw:2, size:244, rate:2, ovh:1.25, max:0, note:'Niedrige Datenrate und sehr geringer Energieverbrauch. Typisch für Sensoren und Wearables.'},
+  btc:   {range:10, bw:3, size:339, rate:3, ovh:2.0, max:7, note:'Piconetz: Ein Hub verwaltet höchstens 7 aktive Geräte. Weitere Geräte bleiben ohne Verbindung.'}
+};
+
+const AP = {x:320, y:280};
+const CL = {x:790, y:280};
+const ZERO = () => ({sent:0, ok:0, col:0, int:0, rng:0, retr:0, lat:0, bytes:0});
+const S = {devs:[], pk:[], bu:[], scale:4, nConn:0, visP:1, simT:0, run:true, st:ZERO()};
+
+const OUT = {devices:v=>v, range:v=>v+' m', bw:v=>v+' Mbit/s', size:v=>v+' B',
+  rate:v=>(+v).toFixed(1)+' /s', interf:v=>v+' %', retries:v=>v, cloud:v=>v+' ms', speed:v=>(+v).toFixed(2)+' ×'};
+
+function P(){
+  return {n:+$('devices').value, range:+$('range').value, bw:+$('bw').value, size:+$('size').value,
+    rate:+$('rate').value, pi:+$('interf').value/100, ret:+$('retries').value,
+    cloud:+$('cloud').value, speed:+$('speed').value};
+}
+
+function sync(){
+  for (const k in OUT) $('o-'+k).textContent = OUT[k]($(k).value);
+}
+
+function applyPreset(){
+  const t = TECH[$('tech').value];
+  $('range').value = t.range; $('bw').value = t.bw; $('size').value = t.size; $('rate').value = t.rate;
+  $('techNote').textContent = t.note;
+}
+
+function newDev(){
+  return {a:Math.random()*2*Math.PI, f:Math.sqrt(Math.random())*1.35, acc:Math.random(), conn:false, dist:0};
+}
+
+function layout(){
+  const p = P(), t = TECH[$('tech').value];
+  while (S.devs.length < p.n) S.devs.push(newDev());
+  S.devs.length = p.n;
+  S.scale = 280 / (1.4 * p.range);
+  let c = 0;
+  for (const d of S.devs){
+    d.dist = d.f * p.range;
+    const inR = d.f <= 1;
+    d.conn = inR && (!t.max || c < t.max);
+    if (d.conn) c++;
+  }
+  S.nConn = c;
+}
+
+function metrics(p){
+  const t = TECH[$('tech').value];
+  const air = p.size * 8 / (p.bw * 1000) + t.ovh;      // Paketdauer in ms
+  const G = S.nConn * p.rate * air / 1000;               // Kanalbelegung
+  return {air, G, pc: Math.min(0.95, 1 - Math.exp(-G))};
+}
+
+function dpos(d){
+  return {x: AP.x + Math.cos(d.a) * d.dist * S.scale, y: AP.y + Math.sin(d.a) * d.dist * S.scale};
+}
+
+function spawn(d, type, p){
+  if (Math.random() > S.visP) return;
+  const dp = dpos(d);
+  if (type === 'rng'){ S.bu.push({x:dp.x, y:dp.y, t:0, c:'mute'}); return; }
+  const pts = type === 'ok' ? [dp, AP, CL] : [dp, {x:(dp.x+AP.x)/2, y:(dp.y+AP.y)/2}];
+  let len = 0;
+  for (let i = 0; i < pts.length-1; i++) len += Math.hypot(pts[i+1].x-pts[i].x, pts[i+1].y-pts[i].y);
+  // Breite des Wellenpakets aus der Paketdauer T = Bits / Bandbreite (in µs)
+  const Tus = p.size * 8 / p.bw;
+  const sig0 = 2 + 5 * Math.log10(1 + Tus);
+  S.pk.push({pts, len, t:0, ok: type === 'ok', c: type === 'ok' ? 'signal' : 'bad', sig0, x0: 25 * sig0});
+}
+
+function sendOne(d, p, m){
+  S.st.sent++;
+  if (!d.conn){ S.st.rng++; spawn(d, 'rng', p); return; }
+  const pd = 1 - (1 - p.pi) * (1 - 0.04 * Math.pow(d.dist / p.range, 2));
+  let time = 0, att = 0, cause = '';
+  for (let a = 0; a <= p.ret; a++){
+    att++;
+    time += m.air;
+    if (Math.random() < m.pc){            // Kollision: Backoff, dann erneut
+      cause = 'col';
+      time += m.air * Math.random() * Math.pow(2, Math.min(a+1, 5));
+      continue;
+    }
+    if (Math.random() < pd){              // Störung: kein ACK, Timeout
+      cause = 'int';
+      time += 2 * m.air;
+      continue;
+    }
+    S.st.ok++;
+    S.st.lat += time + p.cloud * (0.9 + 0.2 * Math.random());
+    S.st.bytes += p.size;
+    S.st.retr += att - 1;
+    spawn(d, 'ok', p);
+    return;
+  }
+  S.st[cause]++;
+  S.st.retr += att - 1;
+  spawn(d, 'lost', p);
+}
+
+function stepSim(sdt, p){
+  S.simT += sdt;
+  S.visP = Math.min(1, 20 / Math.max(1, S.devs.length * p.rate));
+  const m = metrics(p);
+  for (const d of S.devs){
+    d.acc += p.rate * sdt;
+    while (d.acc >= 1){ d.acc -= 1; sendOne(d, p, m); }
+  }
+}
+
+function posOn(q, s){
+  s = Math.max(0, s);
+  for (let i = 0; i < q.length-1; i++){
+    const a = q[i], b = q[i+1], L = Math.hypot(b.x-a.x, b.y-a.y);
+    if (s <= L){ const f = L ? s/L : 0; return {x:a.x+(b.x-a.x)*f, y:a.y+(b.y-a.y)*f}; }
+    s -= L;
+  }
+  return q[q.length-1];
+}
+
+// Gaußsches Wellenpaket: Hüllkurve × Trägerwelle, entlang des Pfads gezeichnet
+function drawWave(c, k, col){
+  const xc = k.t;
+  const sig = k.sig0 * Math.sqrt(1 + Math.pow(xc / k.x0, 2));   // Zerfließen
+  const A = 15 / Math.pow(1 + Math.pow(xc / k.x0, 2), 0.25);     // Amplitude ~ 1/√σ (Norm bleibt erhalten)
+  const kw = 2 * Math.PI / 14;                                   // schematische Wellenlänge 14 px
+  const W = 3 * sig, from = Math.max(0, xc - W), to = Math.min(k.len, xc + W);
+  const up = [], dn = [], car = [];
+  for (let s = from; s <= to; s += 2){
+    const p0 = posOn(k.pts, s), pa = posOn(k.pts, s - 1), pb = posOn(k.pts, s + 1);
+    let tx = pb.x - pa.x, ty = pb.y - pa.y;
+    const tl = Math.hypot(tx, ty) || 1;
+    tx /= tl; ty /= tl;
+    const nx = -ty, ny = tx;
+    const u = s - xc, env = Math.exp(-u * u / (2 * sig * sig));
+    const v = A * env * Math.cos(kw * u);
+    car.push([p0.x + nx * v, p0.y + ny * v]);
+    up.push([p0.x + nx * A * env, p0.y + ny * A * env]);
+    dn.push([p0.x - nx * A * env, p0.y - ny * A * env]);
+  }
+  if (car.length < 2) return;
+  const line = arr => { c.beginPath(); arr.forEach((q, i) => i ? c.lineTo(q[0], q[1]) : c.moveTo(q[0], q[1])); c.stroke(); };
+  c.strokeStyle = col; c.globalAlpha = 0.4; c.lineWidth = 1;
+  c.setLineDash([3, 3]); line(up); line(dn); c.setLineDash([]);
+  c.globalAlpha = 1; c.lineWidth = 1.8; line(car);
+}
+
+function stepPackets(sdt){
+  S.pk = S.pk.filter(k => {
+    k.t += 300 * sdt;
+    if (k.t >= k.len){
+      const e = k.pts[k.pts.length-1];
+      S.bu.push({x:e.x, y:e.y, t:0, c:k.ok ? 'ok' : 'bad'});
+      return false;
+    }
+    return true;
+  });
+  S.bu = S.bu.filter(b => { b.t += sdt; return b.t < 0.5; });
+}
+
+function pal(){
+  const s = getComputedStyle(document.documentElement);
+  const g = n => s.getPropertyValue(n).trim();
+  return {canvas:g('--canvas'), grid:g('--grid'), line:g('--line'), ink:g('--ink'), mute:g('--mute'),
+    signal:g('--signal'), ok:g('--ok'), bad:g('--bad'), range:g('--range'), panel:g('--panel')};
+}
+
+function drawCloud(c, x, y, k){
+  c.fillStyle = k.line;
+  c.beginPath();
+  c.arc(x-22, y+6, 16, 0, Math.PI*2);
+  c.arc(x, y-4, 24, 0, Math.PI*2);
+  c.arc(x+24, y+6, 17, 0, Math.PI*2);
+  c.fill();
+  c.fillRect(x-38, y+6, 76, 14);
+  c.fillStyle = k.mute;
+  c.font = '12px "IBM Plex Sans", sans-serif';
+  c.textAlign = 'center';
+  c.fillText('Cloud-Server', x, y+52);
+}
+
+function draw(p){
+  const c = $('cv').getContext('2d'), k = pal();
+  c.clearRect(0, 0, 900, 560);
+  c.fillStyle = k.grid;
+  for (let x = 20; x < 900; x += 30) for (let y = 20; y < 560; y += 30) c.fillRect(x, y, 1.5, 1.5);
+
+  // Reichweite
+  const R = p.range * S.scale;
+  c.beginPath(); c.arc(AP.x, AP.y, R, 0, Math.PI*2);
+  c.globalAlpha = 0.07; c.fillStyle = k.range; c.fill(); c.globalAlpha = 1;
+  c.setLineDash([6, 6]); c.strokeStyle = k.range; c.lineWidth = 1.5; c.stroke(); c.setLineDash([]);
+  c.fillStyle = k.mute; c.font = '12px "IBM Plex Mono", monospace'; c.textAlign = 'left';
+  c.fillText('Reichweite ' + p.range + ' m', AP.x + R*0.72, AP.y - R*0.72 - 4);
+
+  // Backbone
+  c.beginPath(); c.moveTo(AP.x+24, AP.y); c.lineTo(CL.x-40, CL.y);
+  c.strokeStyle = k.line; c.lineWidth = 2; c.stroke();
+  c.fillStyle = k.mute; c.textAlign = 'center'; c.font = '12px "IBM Plex Mono", monospace';
+  c.fillText('Internet / Backbone · ' + p.cloud + ' ms', (AP.x+CL.x)/2, AP.y - 10);
+
+  drawCloud(c, CL.x, CL.y, k);
+
+  // Access Point / Hub
+  c.fillStyle = k.panel; c.fillRect(AP.x-22, AP.y-22, 44, 44);
+  c.strokeStyle = k.ink; c.lineWidth = 2; c.strokeRect(AP.x-22, AP.y-22, 44, 44);
+  c.fillStyle = k.ink; c.font = '500 13px "IBM Plex Mono", monospace'; c.textAlign = 'center';
+  c.fillText('AP', AP.x, AP.y+5);
+  c.fillStyle = k.mute; c.font = '12px "IBM Plex Sans", sans-serif';
+  c.fillText('Zentrale (AP / Hub)', AP.x, AP.y+42);
+
+  // Geräte
+  for (const d of S.devs){
+    const q = dpos(d);
+    c.beginPath(); c.arc(q.x, q.y, 5, 0, Math.PI*2);
+    if (d.conn){ c.fillStyle = k.ink; c.fill(); }
+    else { c.fillStyle = k.canvas; c.fill(); c.strokeStyle = k.mute; c.lineWidth = 1.5; c.stroke(); }
+  }
+
+  // Pakete
+  const col = {signal:k.signal, bad:k.bad, ok:k.ok, mute:k.mute};
+  for (const pk of S.pk) drawWave(c, pk, col[pk.c]);
+
+  // Ereignisse (Zustellung, Verlust)
+  for (const b of S.bu){
+    const r = 4 + b.t * 60;
+    c.globalAlpha = Math.max(0, 1 - b.t / 0.5);
+    c.beginPath(); c.arc(b.x, b.y, r, 0, Math.PI*2);
+    c.strokeStyle = col[b.c]; c.lineWidth = 2; c.stroke();
+  }
+  c.globalAlpha = 1;
+}
+
+function stats(p){
+  const s = S.st, lost = s.col + s.int + s.rng;
+  const pct = v => s.sent ? (100*v/s.sent).toFixed(1) + ' %' : '–';
+  $('s-sent').textContent = s.sent;
+  $('s-ok').textContent = s.ok + ' (' + pct(s.ok) + ')';
+  $('s-lost').textContent = lost + ' (' + pct(lost) + ')';
+  $('s-conn').textContent = S.nConn + ' / ' + p.n;
+  $('s-lat').textContent = s.ok ? (s.lat / s.ok).toFixed(1) + ' ms' : '–';
+  const bps = S.simT > 0 ? s.bytes * 8 / S.simT : 0;
+  $('s-thr').textContent = bps >= 1e6 ? (bps/1e6).toFixed(2) + ' Mbit/s' : (bps/1e3).toFixed(1) + ' kbit/s';
+  $('s-retr').textContent = s.retr;
+  const Tus = p.size * 8 / p.bw;                 // Paketdauer in µs
+  const dfk = 1e3 / Tus;                         // spektrale Breite 1/Δt in kHz
+  $('wave').textContent = 'Wellenpaket: Paketdauer Δt = ' + Tus.toFixed(1) + ' µs, spektrale Breite Δf ≈ 1/Δt = ' +
+    (dfk >= 1000 ? (dfk/1000).toFixed(1) + ' MHz' : dfk.toFixed(1) + ' kHz') +
+    '. Kurze Pakete sind im Ort scharf, aber spektral breit. Sie zerfließen zudem schneller auf dem Weg.';
+  $('s-load').textContent = Math.round(metrics(p).G * 100) + ' %';
+  for (const key of ['col', 'int', 'rng']){
+    const v = s[key];
+    $('f-'+key).style.width = (s.sent ? 100*v/s.sent : 0) + '%';
+    $('t-'+key).textContent = v;
+  }
+}
+
+function resetStats(){
+  S.st = ZERO(); S.simT = 0; S.pk = []; S.bu = [];
+}
+
+$('tech').addEventListener('change', () => { applyPreset(); resetStats(); sync(); layout(); });
+for (const id of ['devices','range','bw','size','rate','interf','retries','cloud','speed']){
+  $(id).addEventListener('input', () => { sync(); layout(); });
+}
+$('shuffle').addEventListener('click', () => { S.devs = []; layout(); });
+$('reset').addEventListener('click', resetStats);
+$('toggle').addEventListener('click', () => {
+  S.run = !S.run;
+  $('toggle').textContent = S.run ? 'Pause' : 'Weiter';
+});
+
+applyPreset();
+sync();
+layout();
+
+let last = performance.now(), tStat = 0;
+function loop(now){
+  const dt = Math.min((now - last) / 1000, 0.05);
+  last = now;
+  const p = P();
+  const sdt = S.run ? dt * p.speed : 0;
+  if (sdt > 0) stepSim(sdt, p);
+  stepPackets(sdt);
+  draw(p);
+  if (now - tStat > 200){ stats(p); tStat = now; }
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

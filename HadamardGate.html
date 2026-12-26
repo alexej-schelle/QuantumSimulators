@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Hadamard-Gatter · Blochkugel-Simulation</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1020;--panel:#121a30;--line:#263451;--text:#edf3ff;--muted:#9aabc8;--cyan:#5ee7f2;--pink:#ff78b7;--gold:#ffd166}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 50% 0%,#1b2b4a 0,#0b1020 55%);color:var(--text);font:15px/1.5 system-ui,-apple-system,Segoe UI,sans-serif}
+main{max-width:1120px;margin:auto;padding:28px 20px 44px}header{margin-bottom:20px}h1{font-size:clamp(1.7rem,4vw,2.5rem);margin:0 0 6px;letter-spacing:-.03em}header p{color:var(--muted);margin:0}
+.layout{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(290px,.85fr);gap:18px}.panel{background:linear-gradient(145deg,#151f38,#10182b);border:1px solid var(--line);border-radius:18px;padding:18px;box-shadow:0 16px 40px #0003}
+.canvas-wrap{position:relative;min-height:440px}canvas{width:100%;height:440px;display:block}.legend{display:flex;gap:16px;flex-wrap:wrap;color:var(--muted);font-size:13px;margin:4px 4px 0}.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px}
+h2{font-size:1.05rem;margin:0 0 14px}.controls{display:grid;gap:17px}.control label{display:flex;justify-content:space-between;gap:12px;margin-bottom:7px;color:#dce7fb}.control output{color:var(--cyan);font-variant-numeric:tabular-nums}input[type=range]{width:100%;accent-color:var(--cyan)}
+.actions{display:flex;gap:9px;flex-wrap:wrap}.btn{border:1px solid #405474;background:#1a2945;color:var(--text);border-radius:10px;padding:10px 14px;font-weight:650;cursor:pointer}.btn.primary{background:linear-gradient(110deg,#087e9b,#1761a2);border-color:#39c6db}.btn:hover{filter:brightness(1.15)}.btn:focus-visible,input:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+.state{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:16px}.metric{background:#0b1427;border:1px solid #243452;border-radius:12px;padding:11px}.metric small{display:block;color:var(--muted);margin-bottom:4px}.metric strong{font-size:1.05rem;font-variant-numeric:tabular-nums}
+.math{margin-top:16px;background:#0b1427;border:1px solid #243452;border-radius:12px;padding:13px;color:#dce7fb;overflow-wrap:anywhere}.math .muted{color:var(--muted);font-size:13px}.equation{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:13px;line-height:1.8}
+.note{color:var(--muted);font-size:13px;margin:14px 0 0}.status{color:var(--gold);font-size:13px;min-height:20px;margin-top:8px}
+@media(max-width:800px){.layout{grid-template-columns:1fr}.canvas-wrap{min-height:350px}canvas{height:350px}}
+</style>
+</head>
+<body>
+<main>
+<header>
+<h1>Das Hadamard-Gatter auf der Blochkugel</h1>
+<p>Verändere einen Qubit-Zustand und beobachte, wie das Hadamard-Gatter seinen Bloch-Vektor transformiert.</p>
+</header>
+<div class="layout">
+<section class="panel">
+<div class="canvas-wrap"><canvas id="bloch" aria-label="Interaktive Darstellung der Blochkugel mit Zustandsvektor vor und nach dem Hadamard-Gatter"></canvas></div>
+<div class="legend">
+<span><i class="dot" style="background:var(--cyan)"></i>Ausgangszustand |ψ⟩</span>
+<span><i class="dot" style="background:var(--pink)"></i>Nach Hadamard H|ψ⟩</span>
+<span><i class="dot" style="background:#a9bad6"></i>Achsen</span>
+</div>
+<p class="note">Die Kugel lässt sich mit gedrückter Maustaste bzw. per Touch drehen. Die Zustandsvektoren werden gemeinsam mit der Ansicht rotiert.</p>
+</section>
+<aside class="panel">
+<h2>Qubit-Zustand einstellen</h2>
+<div class="controls">
+<div class="control"><label for="theta">Polarwinkel θ <output id="thetaVal">90°</output></label><input id="theta" type="range" min="0" max="180" value="90"></div>
+<div class="control"><label for="phi">Azimutwinkel φ <output id="phiVal">0°</output></label><input id="phi" type="range" min="0" max="360" value="0"></div>
+<div class="actions">
+<button class="btn primary" id="apply">Hadamard anwenden</button>
+<button class="btn" id="reset">Zurücksetzen</button>
+</div>
+<div class="actions">
+<button class="btn" data-state="0">|0⟩</button><button class="btn" data-state="1">|1⟩</button><button class="btn" data-state="plus">|+⟩</button><button class="btn" data-state="minus">|−⟩</button>
+</div>
+</div>
+<div class="status" id="status" aria-live="polite">Ausgangszustand bereit.</div>
+<div class="state">
+<div class="metric"><small>Bloch-Vektor vor H</small><strong id="before">(1,00; 0,00; 0,00)</strong></div>
+<div class="metric"><small>Bloch-Vektor nach H</small><strong id="after">(0,00; 0,00; 1,00)</strong></div>
+<div class="metric"><small>Wahrscheinlichkeit P(0) nach H</small><strong id="p0">100,0 %</strong></div>
+<div class="metric"><small>Wahrscheinlichkeit P(1) nach H</small><strong id="p1">0,0 %</strong></div>
+</div>
+<div class="math">
+<div class="muted">Transformation des Bloch-Vektors</div>
+<div class="equation">H = 1/√2 · [ 1  1 ]<br>　　　　　　 [ 1 −1 ]<br><br>(x, y, z) → (z, −y, x)</div>
+<div class="muted">Das Gatter entspricht einer 180°-Drehung um die Achse (x + z)/√2.</div>
+</div>
+</aside>
+</div>
+</main>
+<script>
+const canvas=document.getElementById('bloch'),ctx=canvas.getContext('2d');
+const theta=document.getElementById('theta'),phi=document.getElementById('phi');
+let applied=false, yaw=-.65, pitch=.35, dragging=false,lastX=0,lastY=0;
+const $=id=>document.getElementById(id), rad=d=>d*Math.PI/180;
+function state(){let t=rad(+theta.value),p=rad(+phi.value);return [Math.sin(t)*Math.cos(p),Math.sin(t)*Math.sin(p),Math.cos(t)]}
+function fmt(v){return v.toFixed(2).replace('.',',')}
+function transformed(v){return [v[2],-v[1],v[0]]}
+function update(){
+ $('thetaVal').textContent=theta.value+'°';$('phiVal').textContent=phi.value+'°';
+ const v=state(),w=transformed(v),prob0=(1+w[2])/2;
+ $('before').textContent='('+v.map(fmt).join('; ')+')';$('after').textContent='('+w.map(fmt).join('; ')+')';
+ $('p0').textContent=(prob0*100).toFixed(1).replace('.',',')+' %';$('p1').textContent=((1-prob0)*100).toFixed(1).replace('.',',')+' %';
+ draw();
+}
+function rotate(v){let [x,y,z]=v,cy=Math.cos(yaw),sy=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch);let X=cy*x-sy*y,Y=sy*x+cy*y;return [X,cp*z-sp*Y,sp*z+cp*Y]}
+function project(v,cx,cy,r){let q=rotate(v);return [cx+r*q[0],cy-r*q[1],q[2]]}
+function line(a,b,color,width=2,dash=[]){let A=project(a,cx,cy,R),B=project(b,cx,cy,R);ctx.beginPath();ctx.setLineDash(dash);ctx.moveTo(A[0],A[1]);ctx.lineTo(B[0],B[1]);ctx.strokeStyle=color;ctx.lineWidth=width;ctx.stroke();ctx.setLineDash([])}
+let cx=0,cy=0,R=150;
+function draw(){
+ const rect=canvas.getBoundingClientRect(),dpr=Math.min(devicePixelRatio||1,2),w=rect.width,h=rect.height;
+ canvas.width=w*dpr;canvas.height=h*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);
+ cx=w/2;cy=h/2;R=Math.min(w*.34,h*.36,165);
+ ctx.clearRect(0,0,w,h);
+ // Kugel
+ let grad=ctx.createRadialGradient(cx-R*.35,cy-R*.4,R*.05,cx,cy,R);
+ grad.addColorStop(0,'rgba(87,139,190,.16)');grad.addColorStop(1,'rgba(37,71,112,.04)');
+ ctx.beginPath();ctx.arc(cx,cy,R,0,Math.PI*2);ctx.fillStyle=grad;ctx.fill();ctx.strokeStyle='#54708f';ctx.lineWidth=1.5;ctx.stroke();
+ // Äquator
+ ctx.beginPath();for(let i=0;i<=100;i++){let a=i/100*Math.PI*2,p=project([Math.cos(a),Math.sin(a),0],cx,cy,R);if(i===0)ctx.moveTo(...p.slice(0,2));else ctx.lineTo(...p.slice(0,2))}ctx.strokeStyle='#405777';ctx.setLineDash([4,5]);ctx.stroke();ctx.setLineDash([]);
+ // Achsen
+ line([-1.18,0,0],[1.18,0,0],'#8ba2c1',1.2);line([0,-1.18,0],[0,1.18,0],'#8ba2c1',1.2);line([0,0,-1.18],[0,0,1.18],'#8ba2c1',1.2);
+ function label(v,s,dx=0,dy=0){let p=project(v,cx,cy,R);ctx.fillStyle='#c9d8ef';ctx.font='12px system-ui';ctx.fillText(s,p[0]+dx,p[1]+dy)}
+ label([1.23,0,0],'x');label([0,1.23,0],'y');label([0,0,1.23],'|0⟩',5,-3);label([0,0,-1.23],'|1⟩',5,4);
+ const v=state(),q=transformed(v);
+ // vector shafts and arrowheads
+ function arrow(vec,color){let p=project(vec,cx,cy,R);ctx.beginPath();ctx.moveTo(cx,cy);ctx.lineTo(p[0],p[1]);ctx.strokeStyle=color;ctx.lineWidth=4;ctx.lineCap='round';ctx.stroke();let a=Math.atan2(p[1]-cy,p[0]-cx),s=10;ctx.beginPath();ctx.moveTo(p[0],p[1]);ctx.lineTo(p[0]-s*Math.cos(a-.45),p[1]-s*Math.sin(a-.45));ctx.lineTo(p[0]-s*Math.cos(a+.45),p[1]-s*Math.sin(a+.45));ctx.closePath();ctx.fillStyle=color;ctx.fill();ctx.beginPath();ctx.arc(p[0],p[1],4,0,Math.PI*2);ctx.fill()}
+ arrow(v,'#5ee7f2');arrow(q,'#ff78b7');
+ ctx.beginPath();ctx.arc(cx,cy,4,0,Math.PI*2);ctx.fillStyle='#e7efff';ctx.fill();
+}
+[theta,phi].forEach(el=>el.addEventListener('input',()=>{applied=false;$('status').textContent='Parameter geändert – H-Vergleich wird live aktualisiert.';update()}));
+$('apply').addEventListener('click',()=>{applied=true;$('status').textContent='Hadamard angewendet: Der pinke Vektor zeigt H|ψ⟩.';update()});
+$('reset').addEventListener('click',()=>{theta.value=90;phi.value=0;applied=false;yaw=-.65;pitch=.35;$('status').textContent='Ausgangszustand bereit.';update()});
+document.querySelectorAll('[data-state]').forEach(b=>b.addEventListener('click',()=>{let s=b.dataset.state;let vals={0:[0,0],1:[180,0],plus:[90,0],minus:[90,180]}[s];theta.value=vals[0];phi.value=vals[1];applied=false;$('status').textContent='Voreingestellter Zustand |'+s+'⟩ geladen.';update()}));
+canvas.addEventListener('pointerdown',e=>{dragging=true;lastX=e.clientX;lastY=e.clientY;canvas.setPointerCapture(e.pointerId)});
+canvas.addEventListener('pointermove',e=>{if(!dragging)return;yaw+=(e.clientX-lastX)*.008;pitch=Math.max(-1.35,Math.min(1.35,pitch+(e.clientY-lastY)*.008));lastX=e.clientX;lastY=e.clientY;draw()});
+canvas.addEventListener('pointerup',()=>dragging=false);canvas.addEventListener('pointercancel',()=>dragging=false);
+window.addEventListener('resize',draw);update();
+</script>
+</body></html>

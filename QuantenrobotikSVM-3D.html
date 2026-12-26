@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Simulation einer 3D-SVM</title>
+<style>
+:root{--bg:#f3f5f7;--card:#ffffff;--line:#d3dce3;--ink:#1c2a33;--mut:#5d6d78;--acc:#1f8f7a;--bad:#b3261e}
+*{box-sizing:border-box}
+body{margin:0;padding:20px;background:var(--bg);color:var(--ink);font:15px/1.4 system-ui,-apple-system,sans-serif}
+h1{font:500 1.4rem Georgia,serif;margin:0 auto 14px;max-width:1200px}
+.grid{display:grid;grid-template-columns:1.35fr 1fr;gap:14px;max-width:1200px;margin:0 auto}
+.span{grid-column:1/-1}
+.card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:14px}
+.controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px 18px;align-items:end}
+.ctl{display:flex;flex-direction:column;gap:4px;font-size:.85rem;color:var(--mut)}
+.ctl output{color:var(--ink);font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;accent-color:var(--acc);margin:0}
+select,button{font:inherit;color:var(--ink);background:#fff;border:1px solid var(--line);border-radius:6px;padding:6px 10px}
+button{cursor:pointer}
+button:hover,select:hover{border-color:var(--acc)}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;font-size:.9rem}
+canvas{width:100%;height:auto;display:block;touch-action:none}
+.hd{display:flex;justify-content:space-between;margin-bottom:8px;font-size:.9rem;color:var(--mut)}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:12px 18px;font-variant-numeric:tabular-nums}
+.stats div{font-size:.8rem;color:var(--mut)}
+.stats b{display:block;font-size:1.1rem;font-weight:500;color:var(--ink)}
+.formula{font:.88rem ui-monospace,Menlo,Consolas,monospace;color:var(--mut);margin:4px 0}
+.legend{display:flex;gap:16px;font-size:.85rem;color:var(--mut);margin-top:8px;flex-wrap:wrap}
+.dot{display:inline-block;width:12px;height:12px;border-radius:50%;vertical-align:middle;margin-right:6px}
+ol{margin:0;padding-left:20px;color:var(--mut)}
+ol li{margin:4px 0}
+#err{display:none;color:var(--bad)}
+@media(max-width:900px){.grid{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<h1>Simulation einer 3D-SVM</h1>
+
+<div class="grid">
+
+  <div class="card span">
+    <div class="controls">
+      <div class="ctl">Datensatz
+        <select id="kind"><option value="linear">Linear trennbar</option><option value="nested">Verschachtelt</option></select>
+      </div>
+      <div class="ctl"><span>Punkte je Klasse <output id="o_n"></output></span><input type="range" id="n" min="10" max="60" step="1" value="30"></div>
+      <div class="ctl"><span>Überlappung <output id="o_ov"></output></span><input type="range" id="ov" min="0" max="1" step="0.01" value="0.35"></div>
+      <div class="ctl"><span>C = 10^x, x = <output id="o_lc"></output></span><input type="range" id="lc" min="-2" max="2" step="0.05" value="0"></div>
+      <div class="ctl">Daten
+        <div class="row"><button id="seed">Neu würfeln</button></div>
+      </div>
+      <div class="ctl">Anzeige
+        <div class="row">
+          <label><input type="checkbox" id="margin" checked> Ränder</label>
+          <label><input type="checkbox" id="sv" checked> Stützvektoren</label>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="hd"><span>3D-Ansicht · Ziehen zum Drehen</span><span id="kindLbl"></span></div>
+    <canvas id="view" width="800" height="800"></canvas>
+    <div class="legend">
+      <span><i class="dot" style="background:rgb(0,128,110)"></i>Klasse +1</span>
+      <span><i class="dot" style="background:rgb(210,105,20)"></i>Klasse −1</span>
+      <span><i class="dot" style="background:transparent;border:3px solid rgb(28,42,51)"></i>Stützvektor</span>
+      <span><i class="dot" style="background:transparent;border:3px solid rgb(179,38,30)"></i>Fehlklassifiziert</span>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="hd"><span>Modell</span><span>min ½‖w‖² + C·Σ hinge</span></div>
+    <div class="stats">
+      <div>w<sub>1</sub>, w<sub>2</sub>, w<sub>3</sub><b id="s_w">–</b></div>
+      <div>Bias b<b id="s_b">–</b></div>
+      <div>Randbreite 2/‖w‖<b id="s_m">–</b></div>
+      <div>Stützvektoren<b id="s_sv">–</b></div>
+      <div>Genauigkeit<b id="s_acc">–</b></div>
+      <div>Fehlklassifiziert<b id="s_err">–</b></div>
+    </div>
+    <div class="formula" style="margin-top:14px">Entscheidung: sign(w · x + b)</div>
+    <div class="formula">Stützvektoren: α<sub>i</sub> &gt; 0, Ränder: w · x + b = ±1</div>
+  </div>
+
+  <div class="card span">
+    <ol>
+      <li>C auf 100 und dann auf 0,01 stellen: Wie ändern sich Randbreite und Anzahl der Stützvektoren?</li>
+      <li>Datensatz „Verschachtelt“: Welche Genauigkeit erreicht die lineare SVM, und warum? Welche Merkmalsabbildung würde das Problem trennbar machen?</li>
+      <li>Überlappung erhöhen, bis Fehlklassifikationen auftreten. Welche Punkte werden zu Stützvektoren?</li>
+    </ol>
+  </div>
+
+  <div id="err" class="card span"></div>
+</div>
+
+<script>
+const PI = Math.PI, L = 2, KS = 0.22;
+const C_POS = '0,128,110', C_NEG = '210,105,20', INK = '28,42,51', BAD = '179,38,30';
+
+let yaw = 0.75, pitch = 0.4;
+let seedVal = 7;
+let data = null, model = null;
+
+function rng(seed) {
+  return function () {
+    seed |= 0; seed = seed + 0x6D2B79F5 | 0;
+    let t = Math.imul(seed ^ seed >>> 15, 1 | seed);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+
+function makeData(kind, n, ov, seed) {
+  const R = rng(seed);
+  const gauss = () => { const u = R() || 1e-12, v = R(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * PI * v); };
+  const clamp = p => p.map(a => Math.max(-L * 0.97, Math.min(L * 0.97, a)));
+  const X = [], Y = [];
+  if (kind === 'linear') {
+    let u = [gauss(), gauss(), gauss()]; const nu = Math.hypot(...u); u = u.map(a => a / nu);
+    const sigma = 0.2 + 0.6 * ov;
+    for (let i = 0; i < n; i++) for (const s of [1, -1]) {
+      X.push(clamp([0, 1, 2].map(k => s * 0.55 * u[k] + sigma * gauss()))); Y.push(s);
+    }
+  } else {
+    for (let i = 0; i < n; i++) {
+      let p; do { p = [0, 1, 2].map(() => 2 * R() - 1); } while (Math.hypot(...p) > 1);
+      X.push(p.map(a => a * 0.9)); Y.push(1);
+      let q; do { q = [0, 1, 2].map(() => 2 * R() - 1); } while (Math.hypot(...q) > 1 || Math.hypot(...q) < 0.05);
+      const r = 1.3 + 0.5 * R(), nq = Math.hypot(...q);
+      X.push(q.map(a => a / nq * r)); Y.push(-1);
+    }
+  }
+  return { X, Y };
+}
+
+// Lineare SVM, Dual-Koordinatenabstieg (Hsieh et al., 2008); Bias als vierte Komponente
+function train(X, Y, C) {
+  const n = X.length;
+  const Xa = X.map(p => [p[0], p[1], p[2], 1]);
+  const Qii = Xa.map(v => v[0] * v[0] + v[1] * v[1] + v[2] * v[2] + 1);
+  const alpha = new Array(n).fill(0);
+  const w = [0, 0, 0, 0];
+  const R = rng(12345);
+  for (let epoch = 0; epoch < 50000; epoch++) {
+    const order = [...Array(n).keys()];
+    for (let i = n - 1; i > 0; i--) { const j = Math.floor(R() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
+    let maxPG = 0;
+    for (const i of order) {
+      const dot = w[0] * Xa[i][0] + w[1] * Xa[i][1] + w[2] * Xa[i][2] + w[3] * Xa[i][3];
+      const G = Y[i] * dot - 1;
+      let PG = G;
+      if (alpha[i] === 0) PG = Math.min(G, 0);
+      else if (alpha[i] === C) PG = Math.max(G, 0);
+      maxPG = Math.max(maxPG, Math.abs(PG));
+      if (Math.abs(PG) > 1e-12) {
+        const newA = Math.min(Math.max(alpha[i] - G / Qii[i], 0), C);
+        const diff = (newA - alpha[i]) * Y[i];
+        alpha[i] = newA;
+        for (let k = 0; k < 4; k++) w[k] += diff * Xa[i][k];
+      }
+    }
+    if (maxPG < 1e-7) break;
+  }
+  return { w: [w[0], w[1], w[2]], b: w[3], alpha };
+}
+
+function evalModel(m, X, Y) {
+  let wrong = 0; const f = X.map((p, i) => {
+    const v = m.w[0] * p[0] + m.w[1] * p[1] + m.w[2] * p[2] + m.b;
+    if (Y[i] * v <= 0) wrong++;
+    return v;
+  });
+  return { f, wrong };
+}
+
+function setupProj(cv) {
+  const W = cv.width, H = cv.height, s = W * KS;
+  return (p) => {
+    const c = Math.cos(yaw), sn = Math.sin(yaw), x1 = c * p[0] - sn * p[1], y1 = sn * p[0] + c * p[1];
+    const cp = Math.cos(pitch), sp = Math.sin(pitch), y2 = cp * y1 - sp * p[2], z2 = sp * y1 + cp * p[2];
+    return { x: W / 2 + s * x1, y: H / 2 - s * z2, d: -y2 };
+  };
+}
+
+const corner = m => [m & 1 ? L : -L, m & 2 ? L : -L, m & 4 ? L : -L];
+
+// Schnitt der Ebene w·p + c = 0 mit dem Würfel, als Polygon im Bild
+function planeScreen(w, c, P) {
+  if (Math.hypot(...w) < 1e-9) return null;
+  const pts = [];
+  for (let e = 0; e < 3; e++) for (let m = 0; m < 8; m++) {
+    if ((m >> e) & 1) continue;
+    const p = corner(m), q = corner(m | (1 << e));
+    const fp = w[0] * p[0] + w[1] * p[1] + w[2] * p[2] + c;
+    const fq = w[0] * q[0] + w[1] * q[1] + w[2] * q[2] + c;
+    if (fp * fq < 0) {
+      const t = fp / (fp - fq);
+      pts.push(p.map((a, k) => a + t * (q[k] - a)));
+    }
+  }
+  if (pts.length < 3) return null;
+  const s = pts.map(P);
+  const mx = s.reduce((a, b) => a + b.x, 0) / s.length, my = s.reduce((a, b) => a + b.y, 0) / s.length;
+  s.sort((a, b) => Math.atan2(a.y - my, a.x - mx) - Math.atan2(b.y - my, b.x - mx));
+  return s;
+}
+
+function drawView() {
+  const cv = $('view'), g = cv.getContext('2d'), W = cv.width, H = cv.height;
+  const P = setupProj(cv);
+  g.clearRect(0, 0, W, H);
+
+  // Würfel-Kanten
+  g.strokeStyle = `rgba(${INK},0.22)`; g.lineWidth = 1.5;
+  for (let e = 0; e < 3; e++) for (let m = 0; m < 8; m++) {
+    if ((m >> e) & 1) continue;
+    const a = P(corner(m)), b = P(corner(m | (1 << e)));
+    g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.stroke();
+  }
+  // Achsen-Beschriftung
+  g.font = '22px system-ui,sans-serif'; g.fillStyle = `rgb(${INK})`; g.textAlign = 'center'; g.textBaseline = 'middle';
+  [['x₁', [L * 1.15, 0, 0]], ['x₂', [0, L * 1.15, 0]], ['x₃', [0, 0, L * 1.15]]].forEach(([lab, p]) => {
+    const q = P(p); g.fillText(lab, q.x, q.y);
+  });
+
+  const { w, b } = model;
+  const showM = $('margin').checked;
+  if (showM) {
+    const mg = planeScreen(w, b - 1, P), mn = planeScreen(w, b + 1, P);
+    [mg, mn].forEach(poly => {
+      if (!poly) return;
+      g.beginPath(); poly.forEach((p, i) => i ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y)); g.closePath();
+      g.setLineDash([10, 8]); g.strokeStyle = `rgba(${INK},0.45)`; g.lineWidth = 2; g.stroke(); g.setLineDash([]);
+    });
+  }
+  const sep = planeScreen(w, b, P);
+  if (sep) {
+    g.beginPath(); sep.forEach((p, i) => i ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y)); g.closePath();
+    g.fillStyle = `rgba(31,143,122,0.14)`; g.fill();
+    g.strokeStyle = `rgba(31,143,122,0.8)`; g.lineWidth = 2; g.stroke();
+  }
+
+  // Punkte, hinten zuerst
+  const { f } = evalModel(model, data.X, data.Y);
+  const order = data.X.map((p, i) => i).sort((i, j) => P(data.X[i]).d - P(data.X[j]).d);
+  const showSV = $('sv').checked;
+  for (const i of order) {
+    const q = P(data.X[i]);
+    const pos = data.Y[i] > 0;
+    const wrong = data.Y[i] * f[i] <= 0;
+    const isSV = model.alpha[i] > 1e-6;
+    const r = 7 + 3 * Math.min(1, Math.max(0, q.d + 1) / 2);
+    g.beginPath(); g.arc(q.x, q.y, r, 0, PI * 2);
+    g.fillStyle = `rgba(${pos ? C_POS : C_NEG},${0.6 + 0.4 * Math.min(1, Math.max(0, q.d + 1) / 2)})`;
+    g.fill();
+    if (showSV && isSV) {
+      g.beginPath(); g.arc(q.x, q.y, r + 4, 0, PI * 2);
+      g.strokeStyle = `rgb(${INK})`; g.lineWidth = 2.5; g.stroke();
+    }
+    if (wrong) {
+      g.beginPath(); g.arc(q.x, q.y, r + (showSV && isSV ? 8 : 4), 0, PI * 2);
+      g.strokeStyle = `rgb(${BAD})`; g.lineWidth = 2.5; g.stroke();
+    }
+  }
+}
+
+function fmtVec(v) { return v.map(a => a.toFixed(2)).join(' · '); }
+
+function updateStats() {
+  const { wrong } = evalModel(model, data.X, data.Y);
+  const n = data.X.length;
+  const nw = Math.hypot(...model.w);
+  const sv = model.alpha.filter(a => a > 1e-6).length;
+  $('s_w').textContent = fmtVec(model.w);
+  $('s_b').textContent = model.b.toFixed(3);
+  $('s_m').textContent = nw > 1e-9 ? (2 / nw).toFixed(3) : '∞';
+  $('s_sv').textContent = sv + ' / ' + n;
+  $('s_acc').textContent = ((n - wrong) / n * 100).toFixed(1) + ' %';
+  $('s_err').textContent = wrong;
+}
+
+function upd() {
+  $('o_n').textContent = $('n').value;
+  $('o_ov').textContent = (+$('ov').value).toFixed(2);
+  $('o_lc').textContent = (10 ** +$('lc').value).toPrecision(3);
+  $('ov').disabled = $('kind').value !== 'linear';
+  $('kindLbl').textContent = $('kind').value === 'linear' ? 'linear trennbar' : 'verschachtelt';
+}
+
+function refit() {
+  const C = 10 ** +$('lc').value;
+  model = train(data.X, data.Y, C);
+  updateStats();
+}
+
+function regen() {
+  data = makeData($('kind').value, +$('n').value, +$('ov').value, seedVal);
+  refit();
+}
+
+function frame() {
+  try {
+    drawView();
+    requestAnimationFrame(frame);
+  } catch (e) {
+    $('err').style.display = 'block';
+    $('err').textContent = 'Fehler in der Simulation: ' + e.message;
+  }
+}
+function $(id) { return document.getElementById(id); }
+
+$('kind').addEventListener('change', () => { upd(); regen(); });
+$('n').addEventListener('input', () => { upd(); regen(); });
+$('ov').addEventListener('input', () => { upd(); regen(); });
+$('lc').addEventListener('input', () => { upd(); refit(); });
+$('seed').addEventListener('click', () => { seedVal = (seedVal * 31 + 17) % 100003; regen(); });
+
+{
+  const cv = $('view');
+  let drag = null;
+  cv.addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY }; cv.setPointerCapture(e.pointerId); });
+  cv.addEventListener('pointermove', e => {
+    if (!drag) return;
+    yaw += (e.clientX - drag.x) * 0.01;
+    pitch = Math.max(-1.5, Math.min(1.5, pitch + (e.clientY - drag.y) * 0.01));
+    drag = { x: e.clientX, y: e.clientY };
+  });
+  const end = () => { drag = null; };
+  cv.addEventListener('pointerup', end);
+  cv.addEventListener('pointercancel', end);
+}
+
+upd();
+regen();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

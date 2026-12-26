@@ -1,0 +1,422 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kommunikation von Satelliten im Weltraum</title>
+<style>
+:root{--bg:#f3f5f7;--card:#ffffff;--line:#d3dce3;--ink:#1c2a33;--mut:#5d6d78;--acc:#1f8f7a}
+*{box-sizing:border-box}
+body{margin:0;padding:20px;background:var(--bg);color:var(--ink);font:15px/1.4 system-ui,-apple-system,sans-serif}
+h1{font:500 1.4rem Georgia,serif;margin:0 auto 14px;max-width:1200px}
+.grid{display:grid;grid-template-columns:1.35fr 1fr;gap:14px;max-width:1200px;margin:0 auto}
+.span{grid-column:1/-1}
+.card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:14px}
+.controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px 18px;align-items:end}
+.ctl{display:flex;flex-direction:column;gap:4px;font-size:.85rem;color:var(--mut)}
+.ctl output{color:var(--ink);font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;accent-color:var(--acc);margin:0}
+select,button{font:inherit;color:var(--ink);background:#fff;border:1px solid var(--line);border-radius:6px;padding:6px 10px}
+button{cursor:pointer}
+button:hover,select:hover{border-color:var(--acc)}
+.row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+canvas{width:100%;height:auto;display:block;touch-action:none}
+.hd{display:flex;justify-content:space-between;gap:8px;margin-bottom:8px;font-size:.9rem;color:var(--mut)}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:12px 18px;font-variant-numeric:tabular-nums}
+.stats div{font-size:.8rem;color:var(--mut)}
+.stats b{display:block;font-size:1.1rem;font-weight:500;color:var(--ink)}
+.hops{margin-top:12px;font:.86rem ui-monospace,Menlo,Consolas,monospace;color:var(--mut);white-space:pre-wrap;line-height:1.6}
+.legend{display:flex;gap:16px;font-size:.85rem;color:var(--mut);margin-top:8px;flex-wrap:wrap}
+.dot{display:inline-block;width:12px;height:12px;border-radius:50%;vertical-align:middle;margin-right:6px}
+.formula{font:.88rem ui-monospace,Menlo,Consolas,monospace;color:var(--mut);margin:4px 0}
+ol{margin:0;padding-left:20px;color:var(--mut)}
+ol li{margin:4px 0}
+#err{display:none;color:#b3261e}
+@media(max-width:900px){.grid{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<h1>Kommunikation von Satelliten im Weltraum</h1>
+
+<div class="grid">
+
+  <div class="card span">
+    <div class="controls">
+      <div class="ctl">Von
+        <select id="from"><option value="3" selected>Station A</option><option value="4">Station B</option><option value="5">Station C</option></select>
+      </div>
+      <div class="ctl">Nach
+        <select id="to"><option value="3">Station A</option><option value="4">Station B</option><option value="5" selected>Station C</option></select>
+      </div>
+      <div class="ctl">Frequenz
+        <select id="freq"><option value="2">S-Band · 2 GHz</option><option value="8" selected>X-Band · 8 GHz</option><option value="26">Ka-Band · 26 GHz</option></select>
+      </div>
+      <div class="ctl"><span>Elevationsmaske <output id="o_mask"></output></span><input type="range" id="mask" min="0" max="40" step="1" value="10"></div>
+      <div class="ctl"><span>Zeitraffer <output id="o_speed"></output></span><input type="range" id="speed" min="0" max="4" step="0.05" value="2.5"></div>
+      <div class="ctl"><span>Zoom <output id="o_zoom"></output></span><input type="range" id="zoom" min="0.6" max="4" step="0.05" value="1"></div>
+      <div class="ctl"><span>Anzeige: s pro Hop <output id="o_vis"></output></span><input type="range" id="vis" min="0.3" max="3" step="0.05" value="1.2"></div>
+      <div class="ctl"><span>Sendeintervall <output id="o_emit"></output></span><input type="range" id="emit" min="0.5" max="5" step="0.1" value="2"></div>
+      <div class="ctl">Signal
+        <div class="row"><label><input type="checkbox" id="send" checked> Senden</label></div>
+      </div>
+      <div class="ctl">Steuerung
+        <div class="row"><button id="run">Pause</button></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="hd"><span>Erde, Satelliten, Bodenstationen · Ziehen zum Drehen</span><span id="clock"></span></div>
+    <canvas id="view" width="800" height="800"></canvas>
+    <div class="legend">
+      <span><i class="dot" style="background:rgb(31,143,122)"></i>LEO</span>
+      <span><i class="dot" style="background:rgb(110,70,190)"></i>MEO</span>
+      <span><i class="dot" style="background:rgb(210,105,20)"></i>GEO</span>
+      <span><i class="dot" style="background:rgb(28,42,51)"></i>Bodenstation</span>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="hd"><span>Route</span><span id="routeLbl"></span></div>
+    <div class="stats">
+      <div>Laufzeit einfach<b id="s_lat">–</b></div>
+      <div>Strecke gesamt<b id="s_dist">–</b></div>
+      <div>Sprünge<b id="s_hops">–</b></div>
+      <div>Sichtbare Satelliten<b id="s_vis">–</b></div>
+      <div>Gesendet / angekommen<b id="s_pk">0 / 0</b></div>
+      <div>Bits zuletzt angekommen<b id="s_bits">–</b></div>
+    </div>
+    <div class="hops" id="hops"></div>
+  </div>
+
+  <div class="card span">
+    <div class="formula">FSPL = 20·log₁₀(d / km) + 20·log₁₀(f / GHz) + 92,45 dB (isotrope Antennen)</div>
+    <div class="formula">Laufzeit = d / c, c = 299 792 km/s · Sichtbarkeit: Elevation ≥ Maske, Satelliten-Link: Erde blockiert nicht</div>
+    <div class="formula">Anzeige: Lichtstrahlen und Pakete sind nicht maßstabsgetreu, die Laufzeit gilt für die Route.</div>
+  </div>
+
+  <div class="card span">
+    <ol>
+      <li>Station A und C verbinden: Welche Satelliten bilden die Route, und wie ändert sie sich im Zeitraffer?</li>
+      <li>Elevationsmaske auf 30° erhöhen: Wann bricht die Verbindung ab, und warum liefert GEO eine stabile Strecke?</li>
+      <li>Frequenz von S-Band auf Ka-Band umschalten: Wie ändert sich die Freiraumdämpfung, und welche Folgen hat das für die Übertragung?</li>
+    </ol>
+  </div>
+
+  <div id="err" class="card span"></div>
+</div>
+
+<script>
+const PI = Math.PI, TAU = 2 * PI, DEG = PI / 180;
+const RE = 6371, CK = 299792.458, MU = 398600.4418;
+const WE = TAU / 86164.1;       // Erdrotation (sider. Tag)
+const ATM = 100;                // Höhe der Blockade durch die Atmosphäre (km)
+const C_SAT = ['31,143,122', '110,70,190', '210,105,20'];
+const INK = '28,42,51', ACC = '31,143,122';
+const $ = id => document.getElementById(id);
+
+const SATS = [
+  { name: 'LEO', alt: 550,   inc: 53,  raan: 20,  u0: 0 },
+  { name: 'MEO', alt: 20200, inc: 55,  raan: 150, u0: 120 },
+  { name: 'GEO', alt: 35786, inc: 0.1, raan: 220, u0: 200 }
+];
+const STATIONS = [
+  { name: 'A', lat: 48, lon: 11 },
+  { name: 'B', lat: 40, lon: -100 },
+  { name: 'C', lat: 35, lon: 120 }
+];
+const NS = SATS.length, NN = NS + STATIONS.length;   // Knoten 0..2 Satelliten, 3..5 Stationen
+
+let t = 0, run = true, yaw = 0.75, pitch = 0.4;
+
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const nrm = a => Math.sqrt(dot(a, a));
+
+function satPos(s, time) {
+  const a = RE + s.alt, n = Math.sqrt(MU / (a * a * a));
+  const u = s.u0 * DEG + n * time, i = s.inc * DEG, O = s.raan * DEG;
+  const cu = Math.cos(u), su = Math.sin(u), ci = Math.cos(i), si = Math.sin(i), cO = Math.cos(O), sO = Math.sin(O);
+  return [a * (cu * cO - su * ci * sO), a * (cu * sO + su * ci * cO), a * su * si];
+}
+function orbitPt(s, u) {
+  const a = RE + s.alt, i = s.inc * DEG, O = s.raan * DEG;
+  const cu = Math.cos(u), su = Math.sin(u), ci = Math.cos(i), si = Math.sin(i), cO = Math.cos(O), sO = Math.sin(O);
+  return [a * (cu * cO - su * ci * sO), a * (cu * sO + su * ci * cO), a * su * si];
+}
+function stPos(st, time) {
+  const la = st.lat * DEG, lo = st.lon * DEG + WE * time;
+  return [RE * Math.cos(la) * Math.cos(lo), RE * Math.cos(la) * Math.sin(lo), RE * Math.sin(la)];
+}
+function nodePos(k, time) { return k < NS ? satPos(SATS[k], time) : stPos(STATIONS[k - NS], time); }
+
+// Elevation einer Station gegen einen Satelliten (Winkel über dem Horizont)
+function elevation(st, sp, time) {
+  const g = stPos(st, time), up = g.map(a => a / nrm(g));
+  const d = sub(sp, g);
+  return Math.asin(Math.max(-1, Math.min(1, dot(d, up) / nrm(d))));
+}
+// Sichtlinie zwischen zwei Punkten ohne Erdblockade
+function lineOfSight(a, b) {
+  const ab = sub(b, a), ab2 = dot(ab, ab);
+  const tt = Math.max(0, Math.min(1, -dot(a, ab) / ab2));
+  const p = [a[0] + tt * ab[0], a[1] + tt * ab[1], a[2] + tt * ab[2]];
+  return nrm(p) > RE + ATM;
+}
+
+// Kantenliste zum Zeitpunkt time
+function buildEdges(time, mask) {
+  const P = [];
+  for (let k = 0; k < NN; k++) P.push(nodePos(k, time));
+  const E = [];
+  for (let i = 0; i < NS; i++) for (let j = i + 1; j < NS; j++) {
+    if (lineOfSight(P[i], P[j])) E.push([i, j]);
+  }
+  for (let s = 0; s < NS; s++) for (let k = 0; k < STATIONS.length; k++) {
+    if (elevation(STATIONS[k], P[s], time) * 180 / PI >= mask) E.push([s, NS + k]);
+  }
+  return { P, E };
+}
+
+// Dijkstra über Strecke (≈ Laufzeit)
+function shortestPath(P, E, src, dst) {
+  const dist = new Array(NN).fill(Infinity), prev = new Array(NN).fill(-1), done = new Array(NN).fill(false);
+  dist[src] = 0;
+  for (;;) {
+    let u = -1;
+    for (let k = 0; k < NN; k++) if (!done[k] && dist[k] < Infinity && (u < 0 || dist[k] < dist[u])) u = k;
+    if (u < 0 || u === dst) break;
+    done[u] = true;
+    for (const [a, b] of E) {
+      const v = a === u ? b : b === u ? a : -1;
+      if (v < 0) continue;
+      const w = nrm(sub(P[u], P[v]));
+      if (dist[u] + w < dist[v]) { dist[v] = dist[u] + w; prev[v] = u; }
+    }
+  }
+  if (dist[dst] === Infinity) return null;
+  const path = [];
+  for (let k = dst; k >= 0; k = prev[k]) path.unshift(k);
+  return path;
+}
+
+const nodeName = k => k < NS ? SATS[k].name : 'Station ' + STATIONS[k - NS].name;
+const fspl = (d, f) => 20 * Math.log10(d) + 20 * Math.log10(f) + 92.45;
+
+function fmtTime(sec) {
+  const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = Math.floor(sec % 60);
+  return `${h} h ${String(m).padStart(2, '0')} min ${String(s).padStart(2, '0')} s`;
+}
+
+let pk = [], emitAcc = 0, arrived = 0, sentCount = 0, lastSent = '', lastRecv = '';
+
+function randBits() {
+  let out = '';
+  for (let i = 0; i < 8; i++) out += Math.random() < 0.5 ? '0' : '1';
+  return out;
+}
+
+// Position eines Pakets auf seiner Route (Fortschritt p in Hops)
+function pkPos(q, P) {
+  const h = Math.min(Math.floor(q.p), q.path.length - 2);
+  const f = Math.max(0, Math.min(1, q.p - h));
+  const a = P[q.path[h]], b = P[q.path[h + 1]];
+  return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f];
+}
+
+function drawView(P, E, path, packets, running) {
+  const cv = $('view'), g = cv.getContext('2d'), W = cv.width, H = cv.height;
+  const zoom = +$('zoom').value;
+  const k = Math.min(W, H) / 2 * 0.92 / 42164 * zoom;
+  const cx = W / 2, cy = H / 2;
+  const f = +$('freq').value;
+  const proj = p => {
+    const c = Math.cos(yaw), s = Math.sin(yaw), x1 = c * p[0] - s * p[1], y1 = s * p[0] + c * p[1];
+    const cp = Math.cos(pitch), sp = Math.sin(pitch), y2 = cp * y1 - sp * p[2], z2 = sp * y1 + cp * p[2];
+    return { x: cx + k * x1, y: cy - k * z2, d: -y2 };
+  };
+  const occluded = q => q.d < 0 && Math.hypot(q.x - cx, q.y - cy) < RE * k;
+
+  g.clearRect(0, 0, W, H);
+
+  // Erde
+  const gr = g.createRadialGradient(cx - RE * k * 0.3, cy - RE * k * 0.35, RE * k * 0.1, cx, cy, RE * k);
+  gr.addColorStop(0, '#f7fbfc'); gr.addColorStop(1, '#bfd6df');
+  g.beginPath(); g.arc(cx, cy, RE * k, 0, TAU); g.fillStyle = gr; g.fill();
+  g.strokeStyle = `rgba(${INK},0.35)`; g.lineWidth = 1.5; g.stroke();
+
+  // Bahnen
+  SATS.forEach((s, idx) => {
+    g.beginPath();
+    for (let i = 0; i <= 180; i++) {
+      const p = proj(orbitPt(s, i / 180 * TAU));
+      if (i) g.lineTo(p.x, p.y); else g.moveTo(p.x, p.y);
+    }
+    g.strokeStyle = `rgba(${C_SAT[idx]},0.35)`; g.lineWidth = 1.5; g.setLineDash([6, 6]); g.stroke(); g.setLineDash([]);
+  });
+
+  const onPath = (a, b) => path && path.some((v, i) => i + 1 < path.length && ((path[i] === a && path[i + 1] === b) || (path[i] === b && path[i + 1] === a)));
+
+  // Lichtstrahlen: Helligkeit nach Freiraumdämpfung (schwächer = dunkler)
+  for (const [a, b] of E) {
+    if (onPath(a, b)) continue;
+    const pa = proj(P[a]), pb = proj(P[b]);
+    const fs = fspl(nrm(sub(P[a], P[b])), f);
+    const al = Math.max(0.1, Math.min(0.6, 1 - (fs - 175) / 40));
+    g.beginPath(); g.moveTo(pa.x, pa.y); g.lineTo(pb.x, pb.y);
+    g.strokeStyle = `rgba(${INK},${al})`; g.lineWidth = 1.2; g.stroke();
+  }
+
+  // Route als leuchtender Strahl
+  if (path && path.length > 1) {
+    g.save();
+    g.shadowColor = `rgba(${ACC},0.9)`; g.shadowBlur = 14;
+    g.beginPath();
+    path.forEach((v, i) => { const p = proj(P[v]); if (i) g.lineTo(p.x, p.y); else g.moveTo(p.x, p.y); });
+    g.strokeStyle = `rgb(${ACC})`; g.lineWidth = 4; g.stroke();
+    g.restore();
+  }
+
+  // Satelliten
+  SATS.forEach((s, idx) => {
+    const q = proj(P[idx]), occ = occluded(q);
+    g.globalAlpha = occ ? 0.3 : 1;
+    g.beginPath(); g.arc(q.x, q.y, 8, 0, TAU);
+    g.fillStyle = `rgb(${C_SAT[idx]})`; g.fill();
+    g.fillStyle = `rgb(${INK})`; g.font = '18px system-ui,sans-serif'; g.textAlign = 'left'; g.textBaseline = 'bottom';
+    g.fillText(s.name, q.x + 10, q.y - 6);
+    g.globalAlpha = 1;
+  });
+  // Bodenstationen
+  STATIONS.forEach((st, kk) => {
+    const q = proj(P[NS + kk]), occ = occluded(q);
+    g.globalAlpha = occ ? 0.3 : 1;
+    g.fillStyle = `rgb(${INK})`; g.fillRect(q.x - 5, q.y - 5, 10, 10);
+    g.font = '18px system-ui,sans-serif'; g.textAlign = 'left'; g.textBaseline = 'top';
+    g.fillText(st.name, q.x + 8, q.y + 4);
+    g.globalAlpha = 1;
+  });
+
+  // Signalpakete mit Spur und Bitfolge
+  for (const q of packets) {
+    const hp = pkPos(q, P);
+    if (running) { q.tail.push(hp); if (q.tail.length > 18) q.tail.shift(); }
+    for (let i = 1; i < q.tail.length; i++) {
+      const a = proj(q.tail[i - 1]), b = proj(q.tail[i]);
+      g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y);
+      g.strokeStyle = `rgba(${ACC},${(i / q.tail.length) * 0.9})`; g.lineWidth = 3; g.stroke();
+    }
+    const h = proj(hp);
+    const glow = g.createRadialGradient(h.x, h.y, 0, h.x, h.y, 16);
+    glow.addColorStop(0, `rgba(${ACC},1)`); glow.addColorStop(1, `rgba(${ACC},0)`);
+    g.beginPath(); g.arc(h.x, h.y, 16, 0, TAU); g.fillStyle = glow; g.fill();
+    g.beginPath(); g.arc(h.x, h.y, 4.5, 0, TAU); g.fillStyle = '#ffffff'; g.fill();
+    g.strokeStyle = `rgb(${ACC})`; g.lineWidth = 2; g.stroke();
+    g.font = '20px ui-monospace, Menlo, monospace'; g.fillStyle = `rgb(${INK})`;
+    g.textAlign = 'left'; g.textBaseline = 'bottom';
+    g.fillText(q.bits, h.x + 12, h.y - 10);
+  }
+}
+
+function update(dtR) {
+  dtR = dtR || 0;
+  const mask = +$('mask').value;
+  const speed = Math.pow(10, +$('speed').value);
+  const vis = +$('vis').value, emitI = +$('emit').value;
+  $('o_mask').textContent = mask + '°';
+  $('o_speed').textContent = Math.round(speed) + '×';
+  $('o_zoom').textContent = (+$('zoom').value).toFixed(2);
+  $('o_vis').textContent = vis.toFixed(2) + ' s';
+  $('o_emit').textContent = emitI.toFixed(1) + ' s';
+  $('clock').textContent = 'Simulationszeit ' + fmtTime(t);
+
+  const { P, E } = buildEdges(t, mask);
+  const src = +$('from').value, dst = +$('to').value;
+  const path = src === dst ? null : shortestPath(P, E, src, dst);
+
+  if (running_ok()) {
+    if ($('send').checked && path) {
+      emitAcc += dtR;
+      if (emitAcc >= emitI) {
+        emitAcc = 0;
+        const bits = randBits();
+        pk.push({ path, p: 0, bits, tail: [] });
+        sentCount++; lastSent = bits;
+      }
+    }
+    for (const q of pk) q.p += dtR / vis;
+    pk = pk.filter(q => {
+      if (q.p >= q.path.length - 1) { arrived++; lastRecv = q.bits; return false; }
+      return true;
+    });
+  }
+  drawView(P, E, path, pk, running_ok());
+
+  $('s_pk').textContent = sentCount + ' / ' + arrived;
+  $('s_bits').textContent = lastRecv || '–';
+  const vis2 = STATIONS.map((st, kk) => {
+    const parts = SATS.map((s, idx) => elevation(st, P[idx], t) * 180 / PI >= mask ? s.name : null).filter(Boolean);
+    return st.name + ': ' + (parts.length ? parts.join(' ') : '–');
+  });
+  $('s_vis').textContent = vis2.join('  ');
+
+  const fq = +$('freq').value;
+  if (!path) {
+    $('routeLbl').textContent = 'keine Route';
+    $('s_lat').textContent = '–'; $('s_dist').textContent = '–'; $('s_hops').textContent = '–';
+    $('hops').textContent = 'Keine Sichtlinie über Satelliten.';
+    return;
+  }
+  let dist = 0, lines = [];
+  for (let i = 0; i + 1 < path.length; i++) {
+    const d = nrm(sub(P[path[i]], P[path[i + 1]]));
+    dist += d;
+    const ms = d / CK * 1000;
+    lines.push(`${nodeName(path[i]).padEnd(12)} → ${nodeName(path[i + 1]).padEnd(12)} ${Math.round(d).toString().padStart(6)} km  ${ms.toFixed(1).padStart(6)} ms  FSPL ${fspl(d, fq).toFixed(1)} dB`);
+  }
+  $('routeLbl').textContent = nodeName(src) + ' → ' + nodeName(dst);
+  $('s_lat').textContent = (dist / CK * 1000).toFixed(1) + ' ms';
+  $('s_dist').textContent = Math.round(dist).toLocaleString('de-DE') + ' km';
+  $('s_hops').textContent = (path.length - 1);
+  $('hops').textContent = lines.join('\n');
+}
+function running_ok() { return run; }
+
+let lastNow = performance.now();
+function tick(now) {
+  const dtR = Math.min(0.1, (now - lastNow) / 1000);
+  lastNow = now;
+  try {
+    if (run) t += dtR * Math.pow(10, +$('speed').value);
+    update(dtR);
+  } catch (e) {
+    $('err').style.display = 'block';
+    $('err').textContent = 'Fehler in der Simulation: ' + e.message;
+    return;
+  }
+  requestAnimationFrame(tick);
+}
+
+$('run').addEventListener('click', () => { run = !run; $('run').textContent = run ? 'Pause' : 'Weiter'; });
+['from', 'to', 'freq', 'mask', 'speed', 'zoom', 'vis', 'emit'].forEach(id => $(id).addEventListener('input', () => update(0)));
+
+{
+  const cv = $('view');
+  let drag = null;
+  cv.addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY }; cv.setPointerCapture(e.pointerId); });
+  cv.addEventListener('pointermove', e => {
+    if (!drag) return;
+    yaw += (e.clientX - drag.x) * 0.01;
+    pitch = Math.max(-1.5, Math.min(1.5, pitch + (e.clientY - drag.y) * 0.01));
+    drag = { x: e.clientX, y: e.clientY };
+  });
+  const end = () => { drag = null; };
+  cv.addEventListener('pointerup', end);
+  cv.addEventListener('pointercancel', end);
+}
+
+update();
+requestAnimationFrame(tick);
+</script>
+</body>
+</html>

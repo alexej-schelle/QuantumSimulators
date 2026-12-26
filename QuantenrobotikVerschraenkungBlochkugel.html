@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dynamische Verschränkung zweier Qubits</title>
+<style>
+:root{--bg:#f3f5f7;--card:#ffffff;--line:#d3dce3;--ink:#1c2a33;--mut:#5d6d78;--acc:#1f8f7a}
+*{box-sizing:border-box}
+body{margin:0;padding:20px;background:var(--bg);color:var(--ink);font:15px/1.4 system-ui,-apple-system,sans-serif}
+h1{font:500 1.4rem Georgia,serif;margin:0 auto 14px;max-width:1200px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;max-width:1200px;margin:0 auto}
+.span{grid-column:1/-1}
+.card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:14px}
+.spheres{grid-column:1/-1;display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px 18px;align-items:end}
+.ctl{display:flex;flex-direction:column;gap:4px;font-size:.85rem;color:var(--mut)}
+.ctl output{color:var(--ink);font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;accent-color:var(--acc);margin:0}
+select,button{font:inherit;color:var(--ink);background:#fff;border:1px solid var(--line);border-radius:6px;padding:6px 10px}
+button{cursor:pointer}
+button:hover,select:hover{border-color:var(--acc)}
+.row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.sph{display:flex;justify-content:space-between;gap:8px;margin-bottom:8px;font-size:.9rem;color:var(--mut)}
+.sph output{color:var(--ink);font-variant-numeric:tabular-nums}
+canvas{width:100%;height:auto;display:block;touch-action:none}
+.stats{display:flex;flex-wrap:wrap;gap:10px 34px;font-variant-numeric:tabular-nums}
+.stats div{font-size:.8rem;color:var(--mut)}
+.stats b{display:block;font-size:1.15rem;font-weight:500;color:var(--ink)}
+.legend{display:flex;flex-wrap:wrap;gap:18px;font-size:.85rem;color:var(--mut);margin-top:8px}
+.sw{display:inline-block;width:20px;border-top:3px solid;vertical-align:middle;margin-right:6px}
+.formula{font:.88rem ui-monospace,Menlo,Consolas,monospace;color:var(--mut);margin:4px 0}
+ol{margin:0;padding-left:20px;color:var(--mut)}
+ol li{margin:4px 0}
+#err{display:none;color:#b00020}
+@media(max-width:900px){.grid{grid-template-columns:1fr}.spheres{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<h1>Dynamische Verschränkung zweier Qubits</h1>
+
+<div class="grid">
+
+  <div class="card span">
+    <div class="controls">
+      <div class="ctl">Anfangszustand
+        <select id="init"><option value="product">Produktzustand</option><option value="bell">Bell Φ⁺</option></select>
+      </div>
+      <div class="ctl">Preset
+        <div class="row">
+          <button data-p="00">|00⟩</button><button data-p="++">|++⟩</button><button data-p="01">|01⟩</button><button data-p="bell">Φ⁺</button>
+        </div>
+      </div>
+      <div class="ctl"><span>θ<sub>A</sub> <output id="o_thA"></output></span><input type="range" id="thA" min="0" max="180" step="1" value="90"></div>
+      <div class="ctl"><span>φ<sub>A</sub> <output id="o_phA"></output></span><input type="range" id="phA" min="0" max="360" step="1" value="0"></div>
+      <div class="ctl"><span>θ<sub>B</sub> <output id="o_thB"></output></span><input type="range" id="thB" min="0" max="180" step="1" value="90"></div>
+      <div class="ctl"><span>φ<sub>B</sub> <output id="o_phB"></output></span><input type="range" id="phB" min="0" max="360" step="1" value="0"></div>
+      <div class="ctl"><span>ω<sub>A</sub> <output id="o_wA"></output></span><input type="range" id="wA" min="-3" max="3" step="0.05" value="0"></div>
+      <div class="ctl"><span>ω<sub>B</sub> <output id="o_wB"></output></span><input type="range" id="wB" min="-3" max="3" step="0.05" value="0"></div>
+      <div class="ctl"><span>J<sub>xy</sub> <output id="o_jxy"></output></span><input type="range" id="jxy" min="-2" max="2" step="0.05" value="0"></div>
+      <div class="ctl"><span>J<sub>z</sub> <output id="o_jz"></output></span><input type="range" id="jz" min="-2" max="2" step="0.05" value="1"></div>
+      <div class="ctl"><span>Zeitfaktor <output id="o_speed"></output></span><input type="range" id="speed" min="0.1" max="3" step="0.1" value="1"></div>
+      <div class="ctl">Steuerung
+        <div class="row">
+          <button id="run">Pause</button><button id="rst">Neu starten</button>
+          <label><input type="checkbox" id="trail" checked> Spur</label>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="spheres">
+    <div class="card">
+      <div class="sph"><span>Qubit A · r<sub>A</sub></span><span>|r<sub>A</sub>| <output id="rA">–</output></span></div>
+      <canvas id="bA" width="720" height="720"></canvas>
+    </div>
+    <div class="card">
+      <div class="sph"><span>Qubit B · r<sub>B</sub></span><span>|r<sub>B</sub>| <output id="rB">–</output></span></div>
+      <canvas id="bB" width="720" height="720"></canvas>
+    </div>
+    <div class="card">
+      <div class="sph"><span>Gesamtzustand · ⟨S⟩ = (r<sub>A</sub>+r<sub>B</sub>)/2</span><span>|⟨S⟩| <output id="rS">–</output></span></div>
+      <canvas id="bS" width="720" height="720"></canvas>
+    </div>
+  </div>
+
+  <div class="card span">
+    <canvas id="plot" width="1200" height="300"></canvas>
+    <div class="legend">
+      <span><i class="sw" style="border-color:rgb(190,150,0)"></i>C(t)</span>
+      <span><i class="sw" style="border-color:rgb(0,128,110)"></i>|r<sub>A</sub>(t)|</span>
+      <span><i class="sw" style="border-color:rgb(210,105,20);border-top-style:dashed"></i>|r<sub>B</sub>(t)|</span>
+    </div>
+    <p style="margin:10px 0 0;font-size:.9rem;color:var(--mut)">C(t) ist die Konkurrenz als Maß für die Verschränkung. |r<sub>A</sub>(t)| und |r<sub>B</sub>(t)| sind die Längen der lokalen Blochvektoren. Für reine Zweiqubit-Zustände gilt C = √(1 − |r|²): Je kürzer der Blochvektor, desto stärker sind die Qubits verschränkt.</p>
+  </div>
+
+  <div class="card span stats">
+    <div>Zeit t<b id="s_t">0.00</b></div>
+    <div>C aus Blochvektor<b id="s_C">–</b></div>
+    <div>C direkt aus ψ<b id="s_Cd">–</b></div>
+    <div>Zustand<b id="s_cls">–</b></div>
+  </div>
+
+  <div class="card span">
+    <div class="formula">H = ω_A/2·σz⊗1 + ω_B/2·1⊗σz + J_xy/2·(σx⊗σx + σy⊗σy) + J_z·σz⊗σz</div>
+    <div class="formula">C = 2|ψ₀₀ψ₁₁ − ψ₀₁ψ₁₀| = √(1 − |r_A|²) = √(1 − |r_B|²)</div>
+  </div>
+
+  <div class="card span">
+    <ol>
+      <li>|++⟩, J_z = 1: Zeitpunkt maximaler Verschränkung bestimmen und mit C(t) = |sin 2J_z t| vergleichen.</li>
+      <li>|01⟩, J_z = 0, J_xy = 1: C(t) = |sin 2J_xy t| prüfen.</li>
+      <li>Bei J_xy = 0 die Werte ω_A und ω_B ändern: Warum bleibt C konstant?</li>
+    </ol>
+  </div>
+
+  <div id="err" class="card span"></div>
+</div>
+
+<script>
+const D = Math.PI / 180, TAU = 2 * Math.PI;
+const $ = id => document.getElementById(id);
+const ANG = ['thA', 'phA', 'thB', 'phB'];
+const SL = ['thA', 'phA', 'thB', 'phB', 'wA', 'wB', 'jxy', 'jz', 'speed'];
+const INK = '28,42,51', GRIDC = '28,42,51';
+const COL_A = '0,128,110', COL_B = '210,105,20', COL_S = '110,70,190';
+
+let ar = [1, 0, 0, 0], ai = [0, 0, 0, 0];   // Amplituden ψ[2a+b], Qubit A = erstes Qubit
+let t = 0, run = true, trailOn = true, yaw = 0.75, pitch = 0.4;
+let hist = [], tA = [], tB = [], tS = [];
+
+const cm = (a, b, c, d) => [a * c - b * d, a * d + b * c];
+
+function fmt(id) {
+  const v = +$(id).value;
+  if (ANG.includes(id)) return v + '°';
+  if (id === 'speed') return v.toFixed(1) + '×';
+  return v.toFixed(2);
+}
+function upd() { SL.forEach(id => { $('o_' + id).textContent = fmt(id); }); }
+
+function reset() {
+  ar = [0, 0, 0, 0]; ai = [0, 0, 0, 0];
+  if ($('init').value === 'bell') {
+    ar[0] = ar[3] = Math.SQRT1_2;
+  } else {
+    // |q> = cos(θ/2)|0> + e^{iφ} sin(θ/2)|1>
+    const q = (th, ph) => [[Math.cos(th / 2), 0], [Math.sin(th / 2) * Math.cos(ph), Math.sin(th / 2) * Math.sin(ph)]];
+    const A = q(+$('thA').value * D, +$('phA').value * D);
+    const B = q(+$('thB').value * D, +$('phB').value * D);
+    for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) {
+      const [r, m] = cm(A[i][0], A[i][1], B[j][0], B[j][1]);
+      ar[2 * i + j] = r; ai[2 * i + j] = m;
+    }
+  }
+  t = 0; hist = []; tA = []; tB = []; tS = [];
+}
+
+// ψ ← exp(−iH dt) ψ, Taylorreihe (12 Terme); H ist reell symmetrisch
+function step(dt) {
+  const wA = +$('wA').value, wB = +$('wB').value, J = +$('jxy').value, Jz = +$('jz').value;
+  const d = [wA / 2 + wB / 2 + Jz, wA / 2 - wB / 2 - Jz, -wA / 2 + wB / 2 - Jz, -wA / 2 - wB / 2 + Jz];
+  const Hv = v => [d[0] * v[0], d[1] * v[1] + J * v[2], J * v[1] + d[2] * v[2], d[3] * v[3]];
+  let tr = ar.slice(), ti = ai.slice();
+  const sr = ar.slice(), si = ai.slice();
+  for (let k = 1; k <= 12; k++) {
+    const hr = Hv(tr), hi = Hv(ti), f = dt / k;
+    tr = hi.map(x => x * f);
+    ti = hr.map(x => -x * f);
+    for (let n = 0; n < 4; n++) { sr[n] += tr[n]; si[n] += ti[n]; }
+  }
+  const nrm = 1 / Math.sqrt(sr.reduce((s, x, n) => s + x * x + si[n] * si[n], 0));
+  ar = sr.map(x => x * nrm);
+  ai = si.map(x => x * nrm);
+  t += dt;
+}
+
+function analyze() {
+  const P = i => ar[i] * ar[i] + ai[i] * ai[i];
+  const A00 = P(0) + P(1), A11 = P(2) + P(3);
+  const B00 = P(0) + P(2), B11 = P(1) + P(3);
+  let A01r = 0, A01i = 0, B01r = 0, B01i = 0;
+  for (let b = 0; b < 2; b++) {            // ρ_A[0][1] = Σ_b ψ(0,b) conj ψ(1,b)
+    const [r, m] = cm(ar[b], ai[b], ar[2 + b], -ai[2 + b]); A01r += r; A01i += m;
+  }
+  for (let a = 0; a < 2; a++) {            // ρ_B[0][1] = Σ_a ψ(a,0) conj ψ(a,1)
+    const [r, m] = cm(ar[2 * a], ai[2 * a], ar[2 * a + 1], -ai[2 * a + 1]); B01r += r; B01i += m;
+  }
+  const rA = [2 * A01r, -2 * A01i, A00 - A11];
+  const rB = [2 * B01r, -2 * B01i, B00 - B11];
+  // Gesamtspin S = (σ_A + σ_B)/2  →  ⟨S⟩ = (r_A + r_B)/2, Länge ≤ 1
+  const rS = [(rA[0] + rB[0]) / 2, (rA[1] + rB[1]) / 2, (rA[2] + rB[2]) / 2];
+  const lenA = Math.hypot(...rA), lenB = Math.hypot(...rB), lenS = Math.hypot(...rS);
+  const Cb = Math.sqrt(Math.max(0, 1 - lenA * lenA));
+  const [p1r, p1i] = cm(ar[0], ai[0], ar[3], ai[3]);
+  const [p2r, p2i] = cm(ar[1], ai[1], ar[2], ai[2]);
+  const Cd = 2 * Math.hypot(p1r - p2r, p1i - p2i);
+  return { rA, rB, rS, lenA, lenB, lenS, Cb, Cd };
+}
+
+function show(a) {
+  $('s_t').textContent = t.toFixed(2);
+  $('s_C').textContent = a.Cb.toFixed(4);
+  $('s_Cd').textContent = a.Cd.toFixed(4);
+  $('s_cls').textContent = a.Cb < 1e-3 ? 'Produkt' : a.Cb > 0.999 ? 'maximal verschränkt' : 'teilweise verschränkt';
+  $('rA').textContent = a.lenA.toFixed(3);
+  $('rB').textContent = a.lenB.toFixed(3);
+  $('rS').textContent = a.lenS.toFixed(3);
+}
+
+function drawSphere(id, v, trail, rgb) {
+  const cv = $(id), g = cv.getContext('2d'), W = cv.width, H = cv.height;
+  const cx = W / 2, cy = H / 2, R = W * 0.36;
+  const Pr = (x, y, z) => {
+    const c = Math.cos(yaw), s = Math.sin(yaw), x1 = c * x - s * y, y1 = s * x + c * y;
+    const cp = Math.cos(pitch), sp = Math.sin(pitch), y2 = cp * y1 - sp * z, z2 = sp * y1 + cp * z;
+    return { x: cx + R * x1, y: cy - R * z2, d: -y2 };
+  };
+  g.clearRect(0, 0, W, H);
+
+  const grd = g.createRadialGradient(cx - R * 0.35, cy - R * 0.4, R * 0.05, cx, cy, R);
+  grd.addColorStop(0, 'rgba(255,255,255,1)');
+  grd.addColorStop(1, 'rgba(214,226,233,1)');
+  g.beginPath(); g.arc(cx, cy, R, 0, TAU); g.fillStyle = grd; g.fill();
+  g.lineWidth = 2; g.strokeStyle = `rgba(${INK},0.35)`; g.stroke();
+
+  const ring = f => {
+    g.beginPath();
+    for (let i = 0; i <= 120; i++) {
+      const u = i / 120 * TAU, p = Pr(...f(Math.cos(u), Math.sin(u)));
+      if (i) g.lineTo(p.x, p.y); else g.moveTo(p.x, p.y);
+    }
+    g.strokeStyle = `rgba(${GRIDC},0.2)`; g.lineWidth = 1.5; g.stroke();
+  };
+  ring((c, s) => [c, s, 0]); ring((c, s) => [c, 0, s]); ring((c, s) => [0, c, s]);
+
+  g.font = Math.round(W * 0.034) + 'px system-ui,sans-serif';
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  [[[0, 0, 1], '|0⟩'], [[0, 0, -1], '|1⟩'], [[1, 0, 0], '|+⟩'], [[-1, 0, 0], '|−⟩'], [[0, 1, 0], '|+i⟩'], [[0, -1, 0], '|−i⟩']]
+    .forEach(([p, l]) => {
+      const q = Pr(...p);
+      g.fillStyle = `rgba(${INK},${q.d > 0 ? 0.85 : 0.35})`;
+      g.fillText(l, cx + (q.x - cx) * 1.13, cy + (q.y - cy) * 1.13);
+    });
+
+  if (trailOn && trail.length > 1) {
+    for (let i = 1; i < trail.length; i++) {
+      const a = Pr(...trail[i - 1]), b = Pr(...trail[i]);
+      g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y);
+      g.strokeStyle = `rgba(${rgb},${(i / trail.length) * 0.8})`; g.lineWidth = 3; g.stroke();
+    }
+  }
+
+  const o = Pr(0, 0, 0), q = Pr(...v);
+  g.beginPath(); g.moveTo(o.x, o.y); g.lineTo(q.x, q.y);
+  g.setLineDash(q.d > 0 ? [] : [10, 8]);
+  g.strokeStyle = `rgb(${rgb})`; g.lineWidth = 7; g.stroke(); g.setLineDash([]);
+  g.beginPath(); g.arc(q.x, q.y, 12, 0, TAU); g.fillStyle = `rgb(${rgb})`; g.fill();
+  g.beginPath(); g.arc(cx, cy, 5, 0, TAU); g.fillStyle = `rgba(${INK},0.6)`; g.fill();
+}
+
+function drawPlot() {
+  const cv = $('plot'), g = cv.getContext('2d'), W = cv.width, H = cv.height;
+  const L = 60, Rm = 20, T = 16, B = 36;
+  const x0 = Math.max(0, t - 40), x1 = Math.max(10, t);
+  const X = tt => L + (W - L - Rm) * (tt - x0) / (x1 - x0);
+  const Y = v => T + (H - T - B) * (1 - v);
+  g.clearRect(0, 0, W, H);
+  g.font = '20px system-ui,sans-serif';
+  g.strokeStyle = `rgba(${GRIDC},0.12)`; g.lineWidth = 1; g.fillStyle = `rgb(93,109,120)`;
+  g.textAlign = 'right'; g.textBaseline = 'middle';
+  for (let v = 0; v <= 1.0001; v += 0.25) {
+    g.beginPath(); g.moveTo(L, Y(v)); g.lineTo(W - Rm, Y(v)); g.stroke();
+    g.fillText(v.toFixed(2), L - 8, Y(v));
+  }
+  const step = x1 - x0 > 30 ? 10 : x1 - x0 > 15 ? 5 : 2;
+  g.textAlign = 'center'; g.textBaseline = 'top';
+  for (let tt = Math.ceil(x0 / step) * step; tt <= x1; tt += step) {
+    g.beginPath(); g.moveTo(X(tt), T); g.lineTo(X(tt), H - B); g.stroke();
+    g.fillText(String(tt), X(tt), H - B + 8);
+  }
+  const line = (key, color, dashed) => {
+    g.beginPath();
+    let started = false;
+    for (const p of hist) {
+      if (p.t < x0) continue;
+      const px = X(p.t), py = Y(p[key]);
+      if (started) g.lineTo(px, py); else { g.moveTo(px, py); started = true; }
+    }
+    g.setLineDash(dashed ? [10, 7] : []);
+    g.strokeStyle = color; g.lineWidth = 3; g.stroke(); g.setLineDash([]);
+  };
+  line('C', 'rgb(190,150,0)', false);
+  line('A', `rgb(${COL_A})`, false);
+  line('B', `rgb(${COL_B})`, true);
+}
+
+// Haupt-Schleife
+let last = performance.now();
+function frame(now) {
+  try {
+    const dtR = Math.max(0, Math.min(0.05, (now - last) / 1000));
+    last = now;
+    if (run && dtR > 0) {
+      const sim = dtR * 2 * (+$('speed').value);
+      const n = Math.ceil(sim / 0.02), dt = sim / n;
+      for (let i = 0; i < n; i++) step(dt);
+      const a = analyze();
+      hist.push({ t, C: a.Cb, A: a.lenA, B: a.lenB });
+      tA.push(a.rA); tB.push(a.rB); tS.push(a.rS);
+      if (tA.length > 400) { tA.shift(); tB.shift(); tS.shift(); }
+    }
+    const a = analyze();
+    show(a);
+    drawSphere('bA', a.rA, tA, COL_A);
+    drawSphere('bB', a.rB, tB, COL_B);
+    drawSphere('bS', a.rS, tS, COL_S);
+    drawPlot();
+    requestAnimationFrame(frame);
+  } catch (e) {
+    $('err').style.display = 'block';
+    $('err').textContent = 'Fehler in der Simulation: ' + e.message;
+  }
+}
+
+// Bedienung
+const PRESETS = {
+  '00':   { init: 'product', thA: 0, thB: 0 },
+  '++':   { init: 'product', thA: 90, phA: 0, thB: 90, phB: 0 },
+  '01':   { init: 'product', thA: 0, thB: 180 },
+  'bell': { init: 'bell' }
+};
+document.querySelectorAll('[data-p]').forEach(b => b.addEventListener('click', () => {
+  Object.entries(PRESETS[b.dataset.p]).forEach(([k, v]) => { $(k).value = v; });
+  upd(); reset();
+}));
+['init', 'thA', 'phA', 'thB', 'phB'].forEach(id => {
+  $(id).addEventListener('input', () => { upd(); reset(); });
+  $(id).addEventListener('change', () => { upd(); reset(); });
+});
+['wA', 'wB', 'jxy', 'jz', 'speed'].forEach(id => $(id).addEventListener('input', upd));
+$('rst').addEventListener('click', reset);
+$('run').addEventListener('click', () => { run = !run; $('run').textContent = run ? 'Pause' : 'Weiter'; });
+$('trail').addEventListener('change', e => { trailOn = e.target.checked; if (!trailOn) { tA = []; tB = []; tS = []; } });
+
+let drag = null;
+for (const id of ['bA', 'bB', 'bS']) {
+  const cv = $(id);
+  cv.addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY }; cv.setPointerCapture(e.pointerId); });
+  cv.addEventListener('pointermove', e => {
+    if (!drag) return;
+    yaw += (e.clientX - drag.x) * 0.01;
+    pitch = Math.max(-1.5, Math.min(1.5, pitch + (e.clientY - drag.y) * 0.01));
+    drag = { x: e.clientX, y: e.clientY };
+  });
+  const end = () => { drag = null; };
+  cv.addEventListener('pointerup', end);
+  cv.addEventListener('pointercancel', end);
+}
+
+upd();
+reset();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

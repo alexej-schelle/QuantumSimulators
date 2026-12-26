@@ -1,0 +1,499 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Kohärente Zustände: Wellenpaket in einer Raumrichtung</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f5f5f2;
+    --panel: #ffffff;
+    --fg: #1d1d1f;
+    --muted: #6b6b70;
+    --border: #dcdcd6;
+    --canvas: #fbfbf9;
+    --accent: #2a6df4;
+    --wave: #e07a2a;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #121317;
+      --panel: #1c1d23;
+      --fg: #ececf0;
+      --muted: #9a9aa5;
+      --border: #33343c;
+      --canvas: #16171c;
+      --accent: #5b8dff;
+      --wave: #f09a50;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #121317;
+    --panel: #1c1d23;
+    --fg: #ececf0;
+    --muted: #9a9aa5;
+    --border: #33343c;
+    --canvas: #16171c;
+    --accent: #5b8dff;
+    --wave: #f09a50;
+  }
+
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--fg);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  body { padding: env(safe-area-inset-top, 0px) 16px env(safe-area-inset-bottom, 0px); }
+
+  .wrap { display: grid; gap: 16px; max-width: 1100px; margin: 0 auto; padding: 16px 0;
+    grid-template-columns: 1fr; }
+  @media (min-width: 900px) { .wrap { grid-template-columns: 1fr 340px; align-items: start; } }
+
+  .stage { background: var(--canvas); border: 1px solid var(--border); border-radius: 14px;
+    overflow: hidden; }
+  #wave { display: block; width: 100%; aspect-ratio: 16 / 10; }
+
+  .readout { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px 12px; margin: 12px 0 0;
+    padding: 12px 14px; background: var(--canvas); border: 1px solid var(--border); border-radius: 14px; }
+  .readout div { display: flex; flex-direction: column; }
+  .readout dt { font-size: 12px; color: var(--muted); }
+  .readout dd { margin: 0; font-size: 16px; font-variant-numeric: tabular-nums; }
+
+  .panel { background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 18px; }
+  h1 { font-size: 20px; margin: 0 0 10px; }
+  .intro { font-size: 14px; line-height: 1.5; margin: 0 0 6px; }
+  .formula { font-size: 14px; color: var(--muted); margin: 8px 0 0; line-height: 1.5; }
+
+  .section-title { font-size: 12px; text-transform: uppercase; letter-spacing: .06em;
+    color: var(--muted); margin: 18px 0 8px; }
+  .ctrl { margin: 12px 0; }
+  .ctrl label { display: flex; justify-content: space-between; font-size: 14px; margin-bottom: 4px; }
+  .ctrl output { color: var(--muted); font-variant-numeric: tabular-nums; }
+  input[type="range"] { width: 100%; accent-color: var(--accent); }
+  select { width: 100%; font: inherit; font-size: 14px; padding: 8px; border-radius: 10px;
+    border: 1px solid var(--border); background: var(--bg); color: var(--fg); }
+
+  .presets { display: grid; gap: 8px; }
+  button { font: inherit; font-size: 14px; padding: 9px 10px; border-radius: 10px;
+    border: 1px solid var(--border); background: var(--bg); color: var(--fg); cursor: pointer; text-align: left; }
+  button:hover { border-color: var(--accent); }
+  .buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; text-align: center; }
+  .buttons button { text-align: center; }
+  .hint { font-size: 13px; color: var(--muted); line-height: 1.45; margin: 14px 0 0; }
+</style>
+</head>
+<body>
+<main class="wrap">
+  <div>
+    <section class="stage">
+      <canvas id="wave" aria-label="Wellenpaket-Simulation"></canvas>
+    </section>
+
+    <dl class="readout">
+      <div><dt>Zeit t</dt><dd id="rT">0.00</dd></div>
+      <div><dt>Norm ∫|ψ|² dx</dt><dd id="rN">1.000</dd></div>
+      <div><dt>&lt;x&gt; (Ort)</dt><dd id="rX">0.00</dd></div>
+      <div><dt>&lt;p&gt; (Impuls)</dt><dd id="rP">0.00</dd></div>
+      <div><dt>Δx (numerisch)</dt><dd id="rDx">0.00</dd></div>
+      <div><dt>Δx (Theorie)</dt><dd id="rDxT">0.00</dd></div>
+      <div><dt>Δp</dt><dd id="rDp">0.00</dd></div>
+      <div><dt>Δx · Δp (≥ 0.5)</dt><dd id="rProd">0.00</dd></div>
+    </dl>
+  </div>
+
+  <aside class="panel">
+    <h1>Kohärente Zustände</h1>
+    <p class="intro">Ein Gaußsches Wellenpaket mit minimaler Unschärfe, Δx · Δp = ħ/2. Im harmonischen Oszillator behält es seine Form und schwingt wie ein klassisches Teilchen. Im freien Raum wandert es mit der Geschwindigkeit p₀/m durch die Raumrichtung.</p>
+    <p class="formula">Oben: Re ψ (durchgezogen) und Im ψ (gestrichelt). Unten: Aufenthaltswahrscheinlichkeit |ψ|² und, bei Oszillator, das Potential V(x) (skaliert).</p>
+
+    <div class="section-title">Potential</div>
+    <select id="pot" aria-label="Potential">
+      <option value="free">frei (keine Kraft)</option>
+      <option value="harm">harmonischer Oszillator</option>
+    </select>
+
+    <div class="section-title">Startzustand</div>
+    <div class="ctrl">
+      <label for="sigR">Breite Δx₀ <output id="sigV">1.00</output></label>
+      <input type="range" id="sigR" min="0.3" max="3" step="0.01" value="1">
+    </div>
+    <div class="ctrl">
+      <label for="x0R">Startort x₀ <output id="x0V">-25</output></label>
+      <input type="range" id="x0R" min="-30" max="30" step="0.5" value="-25">
+    </div>
+    <div class="ctrl">
+      <label for="p0R">Impuls p₀ <output id="p0V">2.50</output></label>
+      <input type="range" id="p0R" min="-4" max="4" step="0.05" value="2.5">
+    </div>
+
+    <div class="section-title">Dynamik</div>
+    <div class="ctrl">
+      <label for="omR">Frequenz ω <output id="omV">1.00</output></label>
+      <input type="range" id="omR" min="0.3" max="2" step="0.01" value="1">
+    </div>
+    <div class="ctrl">
+      <label for="tempR">Tempo <output id="tempV">3</output></label>
+      <input type="range" id="tempR" min="1" max="6" step="1" value="3">
+    </div>
+
+    <div class="section-title">Beispiele</div>
+    <div class="presets">
+      <button data-p="free">Laufendes Paket (frei, p₀ = 2.5)</button>
+      <button data-p="coh">Kohärenter Zustand (Oszillator, Ruhe)</button>
+      <button data-p="cohp">Kohärent mit Anstoß (Oszillator, p₀ = 3)</button>
+      <button data-p="sq">Gequetschter Zustand (Breite atmet)</button>
+    </div>
+
+    <div class="buttons">
+      <button id="pause">Pause</button>
+      <button id="reset" class="primary">Neu starten</button>
+    </div>
+
+    <p class="hint">Änderungen an Potential, Breite, Ort oder Impuls wirken nach dem Loslassen des Reglers. Die Simulation rechnet mit ħ = m = 1 und periodischen Randbedingungen; ein Paket, das den Rand verlässt, erscheint auf der anderen Seite wieder. Vergleichen Sie die numerischen Werte für Δx mit der Theorie.</p>
+  </aside>
+</main>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const cv = $('wave');
+  const ctx = cv.getContext('2d');
+
+  // ----- Gitter und Konstanten (ħ = m = 1) -----
+  const N = 1024, L = 100, DT = 0.02, DX = L / N;
+  const xs = new Float64Array(N), ks = new Float64Array(N);
+  for (let j = 0; j < N; j++) {
+    xs[j] = -L / 2 + j * DX;
+    const m = j < N / 2 ? j : j - N;
+    ks[j] = 2 * Math.PI * m / L;
+  }
+
+  // Wellenfunktion ψ = re + i·im
+  const re = new Float64Array(N), im = new Float64Array(N);
+  // Scratch-Arrays für Impulsmessung
+  const sr = new Float64Array(N), si = new Float64Array(N);
+  // Operatoren für Split-Step
+  const potC = new Float64Array(N), potS = new Float64Array(N);
+  const kinC = new Float64Array(N), kinS = new Float64Array(N);
+
+  const P = { harm: false, omega: 1, sigma: 1, x0: -25, p0: 2.5, steps: 3 };
+  let W = 0, H = 0, t = 0, running = true, maxDens0 = 1;
+  let S = { x: 0, dx: 0, p: 0, dp: 0, norm: 1 };
+
+  // ----- Schnelle Fourier-Transformation (Cooley-Tukey, Radix 2) -----
+  function fft(a, b, inverse) {
+    const n = a.length;
+    for (let i = 1, j = 0; i < n; i++) {
+      let bit = n >> 1;
+      for (; j & bit; bit >>= 1) j ^= bit;
+      j ^= bit;
+      if (i < j) {
+        let t1 = a[i]; a[i] = a[j]; a[j] = t1;
+        t1 = b[i]; b[i] = b[j]; b[j] = t1;
+      }
+    }
+    for (let len = 2; len <= n; len <<= 1) {
+      const ang = 2 * Math.PI / len * (inverse ? 1 : -1);
+      const wr = Math.cos(ang), wi = Math.sin(ang);
+      const half = len >> 1;
+      for (let i = 0; i < n; i += len) {
+        let cr = 1, ci = 0;
+        for (let j = 0; j < half; j++) {
+          const p = i + j, q = p + half;
+          const br = a[q] * cr - b[q] * ci;
+          const bi = a[q] * ci + b[q] * cr;
+          a[q] = a[p] - br; b[q] = b[p] - bi;
+          a[p] += br;       b[p] += bi;
+          const ncr = cr * wr - ci * wi;
+          ci = cr * wi + ci * wr;
+          cr = ncr;
+        }
+      }
+    }
+    if (inverse) for (let i = 0; i < n; i++) { a[i] /= n; b[i] /= n; }
+  }
+
+  // ----- Operatoren: exp(-iV dt/2) und exp(-i k² dt/2) -----
+  function buildOps() {
+    for (let j = 0; j < N; j++) {
+      const V = P.harm ? 0.5 * P.omega * P.omega * xs[j] * xs[j] : 0;
+      const a = V * DT / 2;
+      potC[j] = Math.cos(a); potS[j] = Math.sin(a);
+      const b = ks[j] * ks[j] * DT / 2;
+      kinC[j] = Math.cos(b); kinS[j] = Math.sin(b);
+    }
+  }
+
+  function applyOp(C, Sn) {
+    for (let j = 0; j < N; j++) {
+      const r = re[j], i = im[j];
+      re[j] = r * C[j] + i * Sn[j];
+      im[j] = i * C[j] - r * Sn[j];
+    }
+  }
+
+  // Strang-Splitting: halbes Potential, volle kinetische Phase, halbes Potential
+  function step() {
+    applyOp(potC, potS);
+    fft(re, im, false);
+    applyOp(kinC, kinS);
+    fft(re, im, true);
+    applyOp(potC, potS);
+  }
+
+  // ----- Startzustand: Gaußpaket mit minimaler Unschärfe -----
+  // |ψ|² hat die Standardabweichung Δx₀ = P.sigma
+  function init() {
+    buildOps();
+    const D = P.sigma;
+    const pref = Math.pow(2 * Math.PI * D * D, -0.25);
+    let nrm = 0;
+    for (let j = 0; j < N; j++) {
+      const g = pref * Math.exp(-((xs[j] - P.x0) ** 2) / (4 * D * D));
+      re[j] = g * Math.cos(P.p0 * xs[j]);
+      im[j] = g * Math.sin(P.p0 * xs[j]);
+      nrm += re[j] * re[j] + im[j] * im[j];
+    }
+    const s = 1 / Math.sqrt(nrm * DX);
+    maxDens0 = 0;
+    for (let j = 0; j < N; j++) {
+      re[j] *= s; im[j] *= s;
+      const d = re[j] * re[j] + im[j] * im[j];
+      if (d > maxDens0) maxDens0 = d;
+    }
+    t = 0;
+  }
+
+  // ----- Messgrößen -----
+  function measure() {
+    let n = 0, mx = 0, mx2 = 0;
+    for (let j = 0; j < N; j++) {
+      const d = re[j] * re[j] + im[j] * im[j];
+      n += d; mx += xs[j] * d; mx2 += xs[j] * xs[j] * d;
+    }
+    const mean = mx / n;
+    const vx = Math.max(mx2 / n - mean * mean, 0);
+
+    sr.set(re); si.set(im);
+    fft(sr, si, false);
+    let s = 0, sp = 0, sp2 = 0;
+    for (let j = 0; j < N; j++) {
+      const q = sr[j] * sr[j] + si[j] * si[j];
+      s += q; sp += ks[j] * q; sp2 += ks[j] * ks[j] * q;
+    }
+    const mp = sp / s;
+    const vp = Math.max(sp2 / s - mp * mp, 0);
+    S = { x: mean, dx: Math.sqrt(vx), p: mp, dp: Math.sqrt(vp), norm: n * DX };
+  }
+
+  // Theorie: Breite als Funktion der Zeit (ħ = m = 1)
+  function theoryDx(time) {
+    const D = P.sigma;
+    if (!P.harm) return D * Math.sqrt(1 + (time / (2 * D * D)) ** 2);
+    const w = P.omega;
+    return Math.sqrt(D * D * Math.cos(w * time) ** 2 + Math.sin(w * time) ** 2 / (4 * D * D * w * w));
+  }
+
+  // ----- Zeichnen -----
+  function resize() {
+    const dpr = window.devicePixelRatio || 1;
+    const r = cv.getBoundingClientRect();
+    W = r.width; H = r.height;
+    cv.width = Math.round(W * dpr);
+    cv.height = Math.round(H * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  function draw() {
+    const cs = getComputedStyle(document.documentElement);
+    const fg = cs.getPropertyValue('--fg').trim();
+    const muted = cs.getPropertyValue('--muted').trim();
+    const border = cs.getPropertyValue('--border').trim();
+    const accent = cs.getPropertyValue('--accent').trim();
+    const wave = cs.getPropertyValue('--wave').trim();
+
+    ctx.clearRect(0, 0, W, H);
+    const X = x => (x + L / 2) / L * W;
+
+    // Oberes Feld: Re ψ und Im ψ
+    const mid = H * 0.27;
+    const ampA = H * 0.2 / Math.sqrt(maxDens0);
+    ctx.strokeStyle = border; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(0, mid); ctx.lineTo(W, mid); ctx.stroke();
+
+    ctx.strokeStyle = wave; ctx.lineWidth = 2; ctx.setLineDash([]);
+    ctx.beginPath();
+    for (let j = 0; j < N; j += 2) {
+      const px = X(xs[j]), py = mid - re[j] * ampA;
+      j === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
+    }
+    ctx.stroke();
+
+    ctx.strokeStyle = muted; ctx.lineWidth = 1.5; ctx.setLineDash([5, 4]);
+    ctx.beginPath();
+    for (let j = 0; j < N; j += 2) {
+      const px = X(xs[j]), py = mid - im[j] * ampA;
+      j === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
+    }
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Unteres Feld: |ψ|² und Potential
+    const base = H * 0.92;
+    const ampD = H * 0.36 / maxDens0;
+    ctx.beginPath();
+    ctx.moveTo(X(xs[0]), base);
+    for (let j = 0; j < N; j += 2) {
+      const d = re[j] * re[j] + im[j] * im[j];
+      ctx.lineTo(X(xs[j]), base - d * ampD);
+    }
+    ctx.lineTo(X(xs[N - 1]), base);
+    ctx.closePath();
+    ctx.globalAlpha = 0.3;
+    ctx.fillStyle = accent;
+    ctx.fill();
+    ctx.globalAlpha = 1;
+
+    ctx.strokeStyle = accent; ctx.lineWidth = 2;
+    ctx.beginPath();
+    for (let j = 0; j < N; j += 2) {
+      const d = re[j] * re[j] + im[j] * im[j];
+      const px = X(xs[j]), py = base - d * ampD;
+      j === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
+    }
+    ctx.stroke();
+
+    if (P.harm) {
+      const Vref = 0.5 * P.omega * P.omega * 100; // V(±10) erreicht die obere Grenze
+      ctx.strokeStyle = muted; ctx.lineWidth = 1.5; ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      for (let j = 0; j < N; j += 4) {
+        const V = 0.5 * P.omega * P.omega * xs[j] * xs[j];
+        const vis = Math.min(V / Vref, 1) * H * 0.36;
+        const px = X(xs[j]), py = base - vis;
+        j === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    // Erwartungswert <x> als Markierung
+    ctx.strokeStyle = fg; ctx.lineWidth = 1; ctx.setLineDash([2, 3]);
+    ctx.beginPath(); ctx.moveTo(X(S.x), H * 0.5); ctx.lineTo(X(S.x), base); ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Achse mit Markierungen
+    ctx.strokeStyle = border; ctx.beginPath(); ctx.moveTo(0, base); ctx.lineTo(W, base); ctx.stroke();
+    ctx.fillStyle = muted; ctx.font = '11px system-ui, sans-serif'; ctx.textAlign = 'center';
+    for (let xv = -40; xv <= 40; xv += 10) {
+      const px = X(xv);
+      ctx.beginPath(); ctx.moveTo(px, base); ctx.lineTo(px, base + 4); ctx.stroke();
+      ctx.fillText(String(xv), px, base + 16);
+    }
+
+    // Beschriftung
+    ctx.textAlign = 'left';
+    ctx.font = '12px system-ui, sans-serif';
+    ctx.fillStyle = wave; ctx.fillText('Re ψ', 8, 16);
+    ctx.fillStyle = muted; ctx.fillText('Im ψ (gestrichelt)', 52, 16);
+    ctx.fillStyle = accent; ctx.fillText('|ψ|²', 8, H * 0.5 + 16);
+    ctx.fillStyle = fg; ctx.fillText('x', W - 14, base - 6);
+  }
+
+  // ----- Anzeige -----
+  const fmt = (v, d = 2) => (Math.abs(v) < 0.005 && d === 2 ? 0 : v).toFixed(d);
+  function updateReadouts() {
+    $('rT').textContent = fmt(t);
+    $('rN').textContent = fmt(S.norm, 4);
+    $('rX').textContent = fmt(S.x);
+    $('rP').textContent = fmt(S.p);
+    $('rDx').textContent = fmt(S.dx);
+    $('rDxT').textContent = fmt(theoryDx(t));
+    $('rDp').textContent = fmt(S.dp);
+    $('rProd').textContent = fmt(S.dx * S.dp);
+  }
+
+  function frame() {
+    if (running) {
+      for (let s = 0; s < P.steps; s++) step();
+      t += P.steps * DT;
+    }
+    measure();
+    draw();
+    updateReadouts();
+    requestAnimationFrame(frame);
+  }
+
+  // ----- Bedienelemente -----
+  function bind(id, outId, key, decimals, onCommit) {
+    const el = $(id);
+    el.addEventListener('input', () => {
+      P[key] = parseFloat(el.value);
+      $(outId).textContent = P[key].toFixed(decimals);
+    });
+    if (onCommit) el.addEventListener('change', onCommit);
+  }
+
+  function syncUI() {
+    $('pot').value = P.harm ? 'harm' : 'free';
+    $('sigR').value = P.sigma; $('sigV').textContent = P.sigma.toFixed(2);
+    $('x0R').value = P.x0; $('x0V').textContent = P.x0;
+    $('p0R').value = P.p0; $('p0V').textContent = P.p0.toFixed(2);
+    $('omR').value = P.omega; $('omV').textContent = P.omega.toFixed(2);
+    $('tempR').value = P.steps; $('tempV').textContent = P.steps;
+  }
+
+  $('pot').addEventListener('change', e => {
+    P.harm = e.target.value === 'harm';
+    init();
+  });
+
+  bind('sigR', 'sigV', 'sigma', 2, init);
+  bind('x0R', 'x0V', 'x0', 1, init);
+  bind('p0R', 'p0V', 'p0', 2, init);
+  bind('omR', 'omV', 'omega', 2, buildOps);
+
+  const tempEl = $('tempR');
+  tempEl.addEventListener('input', () => {
+    P.steps = parseInt(tempEl.value, 10);
+    $('tempV').textContent = P.steps;
+  });
+
+  const PRESETS = {
+    free: { harm: false, sigma: 1,     x0: -25, p0: 2.5, omega: 1 },
+    coh:  { harm: true,  sigma: 1 / Math.sqrt(2), x0: 6, p0: 0,   omega: 1 },
+    cohp: { harm: true,  sigma: 1 / Math.sqrt(2), x0: 0, p0: 3,   omega: 1 },
+    sq:   { harm: true,  sigma: 0.35,  x0: 6, p0: 0,   omega: 1 }
+  };
+  document.querySelectorAll('[data-p]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      Object.assign(P, PRESETS[btn.dataset.p]);
+      syncUI();
+      init();
+    });
+  });
+
+  $('pause').addEventListener('click', e => {
+    running = !running;
+    e.currentTarget.textContent = running ? 'Pause' : 'Weiter';
+  });
+  $('reset').addEventListener('click', init);
+
+  window.addEventListener('keydown', e => {
+    if (e.code === 'Space' && e.target.tagName !== 'INPUT' && e.target.tagName !== 'BUTTON' && e.target.tagName !== 'SELECT') {
+      e.preventDefault();
+      $('pause').click();
+    }
+  });
+
+  window.addEventListener('resize', resize);
+
+  // ----- Start -----
+  resize();
+  syncUI();
+  init();
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
